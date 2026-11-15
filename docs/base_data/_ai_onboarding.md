@@ -207,6 +207,21 @@ so a script never stays armed. One log line says which.
   and reported as unsupported by publishing, never uploaded); the manifest's description carries the method, the legend
   and the provenance and says every year is available from the TEEMs internal base data on request; `_collections.yml`
   has the lulc/glc_fcs30d entry; `publish_base_data.py` carries the NOTE with DRY_RUN left as a past date.
+- 2026-11-09: geometamaker yml sidecars. `linneabean/metadata.py` (`describe_dataset`, `write_sidecar`, `base_data_sidecar_fields`,
+  `publish_base_data_sidecars`) builds `<ref path>.yml` for every published dataset from its manifest row, its catalogue
+  entry (version, release, hashes, provenance, lattice, semantics, previous version) and the file's header, pointing at
+  the public URL (uid = sizetimestamp hash of size, published_at and URL, so it is stable per version), and uploads those
+  whose sha256 differs from the one served; `publish_base_data.py` calls it after `hb.publish_base_data_from_manifests`
+  (`CONTACT` there). The sidecars sit beside the local files on a real run (`NOT_DATA` now skips `.yml`), outside the
+  catalogue and the release; the folder pages link them only from the description (per row, or once when shared). It is
+  the format the Natural Capital Alliance data hub ingests (`create-or-update-dataset.py` in their CKAN repo), so our
+  files can be listed there unchanged; their ingest only hashes URLs on their own bucket, so ours would arrive without
+  size or hash until they extend it. Tests: `linneabean/tests/test_metadata.py`. hazelbean imports nothing from
+  linneabean: the dependency runs the other way, which is why the step lives in the script.
+- 2026-11-09, later: folder pages reordered: Metadata (shared fields and the file table, whose last column links each
+  file's yml) first, then the subfolder cards and tree, then Processing steps (the docstring as Markdown through
+  `_get_docstring_markdown`, no longer an HTML box); cards show the first three sentences of a folder's text
+  (`_first_sentences`), its page the whole text.
 - Pending for the user: create `NatCapTEEMs/Files/base_data_submissions/` on Drive and move the old `base_data/submissions/` contents there; upload the pages once more to pick up the latest footer links; commit both repos.
 
 ## Not built yet (see the proposal's implementation order)

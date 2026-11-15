@@ -207,7 +207,7 @@ Three limits to know:
 
 ### The pages at data.teemlabs.org {#site-pages}
 
-Every real run of `publish_base_data.py` ends by rebuilding the browsable pages and uploading them (it needs [Quarto](https://quarto.org)). The landing page describes the collections and the store and lists every published folder as a tree. The pages name three levels: a collection (a top-level folder such as `lulc`) holds datasets (`lulc/esa`), and a dataset holds derived products (`lulc/esa/seals7`). Every folder holding published files gets a page with its About section and a table of its files (version, release, size, resolution, licence, source and archived versions). Only published rows appear.
+Every real run of `publish_base_data.py` ends by rebuilding the browsable pages and uploading them (it needs [Quarto](https://quarto.org)), then writing each published file's metadata sidecar: a [geometamaker](https://github.com/natcap/geometamaker) yml at the file's URL plus `.yml`, built by `linneabean.metadata.publish_base_data_sidecars` from the manifest row, the catalogue entry and the file's header, and uploaded only when its text changed. It is the same format the Natural Capital Alliance's data hub ingests, so a TEEMs file can be listed there as it is. The sidecars are not datasets: `hb.add_directory_to_base_data` skips `.yml` files, they are outside the catalogue and the release, and a page links to them only from the description. The landing page describes the collections and the store and lists every published folder as a tree. The pages name three levels: a collection (a top-level folder such as `lulc`) holds datasets (`lulc/esa`), and a dataset holds derived products (`lulc/esa/seals7`). Every folder holding published files gets a page in this order: **Metadata** (the fields its files share, then a table of the files with version, release, size, resolution, archived versions and a link to each file's yml sidecar), the cards and tree of its subfolders, and **Processing steps**, the ingestion script's docstring rendered as Markdown. Only published rows appear. A card shows the first three sentences of a folder's text; the folder's own page shows all of it, so a long `about` in `_collections.yml` is fine.
 
 Each part of a page comes from one file:
 
@@ -215,8 +215,9 @@ Each part of a page comes from one file:
 |------------------------------------|------------------------------------|
 | Collection and folder titles, taglines and blurbs | `earth_economy_devstack/docs/base_data/_collections.yml`. Top-level keys are the collections on the landing page, in order; a deeper key such as `lulc/esa` sets that folder's card and page header. A folder not listed gets its tagline and blurb from the first paragraph of its ingestion script's docstring, so a new folder needs no entry to appear. |
 | The subfolder cards and tree on a folder page (headed Datasets on a collection's page, Derived products on a dataset's) and the tree on the landing page | Nothing: they list every published folder, with its title, tagline and dataset count, from the same sources. |
-| A folder's About section | The docstring of its `*_base_data_ingestion.py`. |
+| A folder's Processing steps | The docstring of its `*_base_data_ingestion.py`, as Markdown: hard-wrapped prose, numbered or bulleted steps (a blank line is added before a list for Pandoc), `<name>` placeholders stay text. |
 | The file table | The ingestion script's `METADATA` and `OVERRIDES`; rerun it to rewrite the manifest. |
+| A file's yml sidecar | Nothing by hand: it is rebuilt from the manifest row and the catalogue entry on every real publish. The contact it names is `CONTACT` in `publish_base_data.py`. |
 | The landing page | `docs/base_data/_landing.html` |
 | The folder pages' layout | `docs/base_data/_folder_page.qmd` |
 | Colours, fonts and spacing | `docs/base_data/_styles.css` |

@@ -33,11 +33,12 @@ lulc/glc_fcs30d:
   title: GLC_FCS30D global land cover at 30 m
   tagline: Global 30 m land cover on the 1-arcsecond rung, 1990, 2010 and 2022
   about: >-
-    The GLC_FCS30D fine-classification record (Liu, Zhang and Li 2025; Zenodo 15063683) rebuilt as one global POG a year: each
-    of its 961 five-degree tiles resampled once by nearest neighbour onto the 1-arcsecond lattice, the ocean, the islands and
-    the filled cells the record leaves out taken from the ESA CCI / C3S map of the same year, the legend's palette in the
-    header. The record's 26 years (1985, 1990, 1995 and 2000 to 2022) are all built; 1990, 2010 and 2022 are published here,
-    and every year is available from the TEEMs internal base data on request.
+    The GLC_FCS30D fine-classification record (Liu, Zhang and Li 2025; Zenodo 15063683) rebuilt as one global 30 m POG a
+    year on the 1-arcsecond rung. 1990, 2010 and 2022 are published here. Every one of its 26 years (1985, 1990, 1995 and
+    2000 to 2022) is built and available from the TEEMs internal base data on request. Each of the record's 961
+    five-degree tiles was resampled once by nearest neighbour onto the lattice; the ocean, the islands and the filled
+    cells the record leaves out are taken from the ESA CCI / C3S map of the same year, reclassified to this legend; and
+    the legend's palette is in the header, so QGIS shows the classes in their colours.
 
 cartographic:
   title: Cartographic
