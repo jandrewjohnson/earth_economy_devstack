@@ -25,7 +25,7 @@ A fourth fact makes the cleanup unavoidable: POGs written before the overview ru
 
 | Topic | Decision |
 |------------------------------------|------------------------------------|
-| Canonical store | Cloudflare R2. Public bucket `teems-public-data` served at `https://data.teemlabs.org`; private bucket `teems-private-data` for paid access. |
+| Canonical store | Cloudflare R2. Public bucket `teems-public-data` served at `https://data.teemlabs.org`; internal bucket `teems-private-data` for licensed and paid access (created 2026-11-20, empty), read by script with a per-client token or in a browser by login at `https://internal.teemlabs.org`. A dataset too large to be worth hosting is listed with tier `unpublished` and hosted nowhere. |
 | Initial contents | Published from the maintainer's local `~/Files/base_data`, which is the reference copy. The Google Cloud contents are out of date and are neither reconciled nor migrated. |
 | Source of truth | A **catalogue** in R2: one entry per dataset, recording its files, hashes, POG semantics, dependencies and provenance. |
 | Intended contents | Each dataset folder in `base_data/` carries an **ingestion script** and the **manifest** it writes (`<name>_base_data_ingestion.py`, `<name>_base_data_manifest.csv`), listing that folder's datasets with their metadata. `earth_economy_devstack/publish_base_data.py` combines every manifest, compares the result with the local files and the latest release, and publishes what is new or changed. |
@@ -51,7 +51,7 @@ A fourth fact makes the cleanup unavoidable: POGs written before the overview ru
 - **Publishing:** the only operation that writes to R2. It turns the combined manifests and local `base_data/` into a release.
 - **Promotion:** moving a submission from the submissions inbox into `base_data/` under its canonical name, with a manifest row. It writes nothing to R2; publishing follows.
 - **Curator:** a person holding an R2 write token, and therefore able to publish.
-- **Tier:** `public` or `private`, meaning which bucket a dataset lives in.
+- **Tier:** `public`, `internal` or `unpublished`, meaning where a dataset is hosted (since 2026-11-20; `internal` was called private until then). `public` is the public bucket; `internal` is the bucket behind a token or a login, `teems-private-data`, whose name is older than the tier's; `unpublished` is nowhere: a dataset that is part of base data, listed in its manifest and described in its readme, but kept on local disks and shared on request, because hosting it would cost more than its use warrants (most years of a 30 m global land cover series).
 
 ## The source stack
 
@@ -59,7 +59,7 @@ From most canonical to most local:
 
 | Layer | Location | Role | Who writes |
 |------------------|------------------|------------------|------------------|
-| R2 public / private | `data.teemlabs.org`, `teems-private-data` | Canonical | `hb.publish_base_data` only |
+| R2 public / internal | `data.teemlabs.org`, `teems-private-data` | Canonical | `hb.publish_base_data` only |
 | Drive mirror | Shared drive *EE Base Data* | Generated copy of the latest release, for people who don't program | the publish step only |
 | Local base_data | `~/Files/base_data/` | Cache of the catalogue | `get_path`, the sync tool |
 | Submissions | `NatCapTEEMs/Files/base_data_submissions/` on Drive, and `~/Files/base_data_submissions/` | Inbox, not yet official | lab members |
@@ -111,7 +111,7 @@ Each file belongs to exactly one dataset. A file shared by many datasets, such a
 | `pog` | One global POG, plus its observed-area companion if it has one (D.2.6) | the POG |
 | `subpog` | One subpog | the subpog |
 | `class_stack` | K per-class proportion POGs plus the closure class (§6) | the stack's folder |
-| `tileset` | Tile folder, VRT, and the coarse companion POG for rungs above the tile edge (A.6) | the VRT |
+| `tileset` | The VRT and the tiles it lists (in `subpogs/<stem>_<rung>sec_<edge>deg/` below it), and the coarse companion POG for rungs above the tile edge (A.6; not built yet). A set still being produced is `<stem>_partial.vrt` | the VRT |
 | `zone_set` | GeoPackage, attribute table, label POG per rung, per-zone area POGs per rung (Appendix C) | the GeoPackage |
 | `table` | CSV or spreadsheet, plus its README | the table |
 | `vector` | Non-canonical vector file | the file |
@@ -119,7 +119,7 @@ Each file belongs to exactly one dataset. A file shared by many datasets, such a
 
 **A dataset moves as a unit.** Publishing, download and sync are all-or-nothing per dataset. Otherwise a VRT could reference tiles that haven't arrived, or a per-class stack could be half updated.
 
-**Tile sets keep their D.5.1 layout on R2.** The VRT and its tile folder sit at their plain ref paths, so the VRT's relative sources resolve against its own URL and `/vsicurl/` on it fetches only the tiles a window touches. An archived tile set keeps the same relative layout under its `static/…/v<release>/` folder. (Tile sets can't be published yet.)
+**Tile sets keep their D.5.1 layout on R2.** The VRT and its tile folder sit at their plain ref paths, so the VRT's relative sources resolve against its own URL and `/vsicurl/` on it fetches only the tiles a window touches. Publishing uploads the tiles to their plain paths before the commit, each once (a tile already served with the same bytes is skipped), then stages, commits and moves the VRT like any single file, so a committed VRT never lists a tile that hasn't arrived and a set that grows uploads only its new tiles. A **partial** tile set (`<stem>_partial.vrt`, tiles still being produced; see the POG page) is published the same way: its catalogue entry's `lattice` carries `storage_form: tileset`, `tile_degrees`, `n_tiles` and `partial: true`, and its page marks it as partial with its tile count. A tile not yet produced reads as zero there, as an empty one does. When the set is finished its product is published under its own ref path (`<stem>.tif` or `<stem>.vrt`) and the partial one leaves the manifest. A tile set's earlier versions aren't archived yet: an archived VRT would have to keep the same relative layout under its `static/…/v<release>/` folder, tiles included.
 
 ### The catalogue entry
 
@@ -185,7 +185,7 @@ One immutable JSON file per dataset version, at `_catalogue/<dataset_ref_path>/<
 | `files` | Every member file with its ref path, size, `sha256` (integrity) and `md5`. The md5 lets files be compared with Google Drive's `md5Checksum` without downloading. |
 | `depends_on` | Other datasets this one requires, as `ref_path@dataset_sha256`. Derived from `semantics` plus any declared extras. |
 | `conformance` | The POG spec version and validator version it passed, and which checks ran. When the validator tightens, a sweep re-checks entries against the new spec. Not recorded yet. |
-| `license` | Licence identifier, and whether redistribution is permitted. The gate refuses a private-tier publication without a redistribution right. Only the identifier is recorded so far. |
+| `license` | Licence identifier, and whether redistribution is permitted. The gate refuses an internal-tier publication without a redistribution right. Only the identifier is recorded so far. |
 | `description` | What the data are and how to interpret them, from the manifest row. |
 | `provenance` | Source, producing code, `promoted_from` (the submission ref path it was promoted from, or null when published straight from `base_data/`; never a curator's local path, since the catalogue is public), who published it, when, and the release's one-line note. |
 | `previous` | The version this one replaced (`dataset_sha256`, `version`, `release`), or null for a first version. Following `previous` walks the whole history, so a local file can be identified as an old version rather than an unknown modification. |
@@ -342,7 +342,7 @@ Step 5 is the only commit point. The same `If-Match` rule applies to every rewri
 | Every dependency already catalogued, or included in the same publication | all | release lookup |
 | Zone set canonical at its stated rung (C.7) | zone_set | gate |
 | Licence, units, data source and description given, from the manifest row | all | gate |
-| Redistribution permitted for the private tier | private tier | gate (not yet) |
+| Redistribution permitted for the internal tier | internal tier | gate (not yet) |
 | Not the same bytes as the current version (a no-op publication is refused) | all | hash comparison |
 
 **The first dataset published must be the `pyramids/ha_per_cell_<rung>sec.tif` stack.** Every area-weighted intensive POG names it as its denominator, so no intensive raster can pass the dependency check before it is catalogued.
@@ -410,7 +410,7 @@ Searched first to last:
 | 8 | `base_data_dir` | Local cache of the catalogue | freshness against the release, per `base_data_policy` |
 | 9 | shared data roots (Drive mirror) | Copy into `base_data_dir` | hash verified |
 | 10 | R2 public | Download, or window read when `rung` or `subset` is given | hash verified on download |
-| 11 | R2 private | As 10, only if credentials are configured | hash verified on download |
+| 11 | R2 internal | As 10, only if credentials are configured | hash verified on download |
 | 12 | Google Cloud (temporary) | Only for refs not in the catalogue | logs "legacy source"; lock file records `legacy_gcs` |
 
 Notes:
@@ -452,7 +452,7 @@ p.get_path('lulc/esa/lulc_esa_2020.tif', rung=900, subset=(-130, 40, -120, 50))
 
 - **Public tier:** `/vsicurl/https://data.teemlabs.org/<ref_path>` for the current version, or its `static/…/v<release>.<ext>` archive for a pinned older one. Window reads send `If-Match` with the ETag they started with, so a publication that replaces the file mid-read makes them restart rather than mix versions; full downloads are checked against the catalogue's sha256.
 - **Tile sets:** `/vsicurl/` on the VRT at its plain path.
-- **Private tier:** `/vsis3/teems-private-data/<ref_path>` with the R2 endpoint and per-person credentials (see [Tiers](#tiers)).
+- **Internal tier:** `/vsis3/teems-private-data/<ref_path>` with the R2 endpoint and a per-client token (see [Tiers](#tiers)).
 - **GDAL configuration**, set by hazelbean around remote reads:
 
 | Option | Value | Why |
@@ -499,18 +499,27 @@ Each file records its origin in its metadata: `HB_SOURCE_REF_PATH`, `HB_SOURCE_S
 
 ## Tiers and access {#tiers}
 
-|   | Public | Private |
+|   | Public | Internal |
 |--------------------|--------------------------|--------------------------|
 | Bucket | `teems-public-data` | `teems-private-data` |
-| Address | `https://data.teemlabs.org` | R2 S3 endpoint; later a Worker at a separate subdomain |
-| Read access | Anyone | Per-person R2 token now; Worker-issued presigned URLs when access is sold |
-| GDAL path | `/vsicurl/` | `/vsis3/`, or `/vsicurl/` with a presigned URL |
-| Catalogue | `_catalogue/` in its bucket | `_catalogue/` in its bucket |
+| Address | `https://data.teemlabs.org` | For scripts, the R2 S3 endpoint; for browsers, `https://internal.teemlabs.org` |
+| Read access | Anyone | For scripts, a read-only R2 token per client; for browsers, a login by email per person (Cloudflare Access) |
+| GDAL path | `/vsicurl/` | `/vsis3/` |
+| Catalogue, releases, sidecars, pages | In the public bucket | In the public bucket too: only the files are behind the credentials |
 
-- **GDAL has no permission system of its own.** It signs requests with whatever credentials it finds, and R2 decides. For the private tier, `machine.env` (never committed) holds `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT=<account>.r2.cloudflarestorage.com` and `AWS_VIRTUAL_HOSTING=FALSE`. Revoking a person's token in the Cloudflare dashboard makes their next request fail with 403.
-- **Enforced limits require a server.** When access is sold, a Cloudflare Worker in front of the private bucket checks a subscriber key, issues short-lived presigned URLs, and enforces a byte quota per key per day. Limiting by extent is only practical through tiles: the private tier can serve tile sets only, and quota whole tiles.
+- **One catalogue and one site list everything; the tier decides only who can fetch the bytes.** (Decided and built 2026-11-20.) A release in the public bucket names every published dataset with its tier, and an internal dataset's catalogue entry, yml sidecar and row on its folder's page at data.teemlabs.org are public like any other: its name, description, size, licence and checksums can be read by anyone. Its row is marked "requires credentials" and its links go to `https://internal.teemlabs.org/<ref path>`, where the login is; a script reads the same ref path from `teems-private-data` with a token. The internal bucket holds only files (and their archived versions), no pages. Still to come: the unpublished rows listed the same way, as available on request.
+- **A tier is about who may read, not how much.** A download allowance ("free up to a size", by bounding-box reads through `get_path`) would belong to an account, not to a file, so it is not a manifest value; it is the case for the Worker below. Every internal link and, when it is built, `get_path`'s internal read should go through `internal.teemlabs.org`, so that a Worker can later take over that address and meter by caller without a link or a client changing. Token holders read the bucket directly and stay unmetered.
+- **A published dataset does not change tier in place.** Publishing reports a row whose tier differs from the one it is published on as `tier_changed` and does nothing: retire it (`hb.retire_base_data`), then publish it on the new tier.
+- **The unpublished tier has no address.** An unpublished dataset has a manifest row, a readme and a place in the local `base_data`, and nothing in either bucket: publishing counts it and uploads nothing. It is the tier for files whose hosting cost is out of proportion to their use, and it is also what a dataset is while it waits to be published. Moving a row to `public` or `internal` later is one edit of its manifest.
+- **GDAL has no permission system of its own.** It signs requests with whatever credentials it finds, and R2 decides. For the internal tier, `machine.env` (never committed) holds `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT=<account>.r2.cloudflarestorage.com` and `AWS_VIRTUAL_HOSTING=FALSE`. Revoking a client's token in the Cloudflare dashboard makes their next request fail with 403.
+- **The internal bucket has two ways in, which do not affect each other.** (Decided 2026-11-19; the Cloudflare side was set up and checked 2026-11-20, with one test image in the bucket.) Both read the same objects, so nothing is stored twice.
+  - *By script:* the S3 endpoint with an R2 Account API token, permission Object Read only, scoped to `teems-private-data`. One token per client, never shared between clients, so that one can be deleted without cutting off the others. A token reads the whole bucket and cannot be limited to a folder; it is a secret that whoever holds it can use, so it is delivered by a one-time secret link, never by email.
+  - *By browser:* the custom domain `internal.teemlabs.org`, with a Cloudflare Access application in front of it (login by a code sent to the person's email; the team domain is `internal-teemlabs-data.cloudflareaccess.com`). Its policy lists who may log in, by email address, in one Access group per client. Access can be limited by path, so a client can be held to certain folders. A custom domain serves a file by its exact URL and lists nothing, so browser users need pages of links.
+  - *Order matters when a domain is attached.* Connecting a custom domain to a bucket makes the bucket public through it, so the Access application for that hostname is created first and the domain attached second, then checked from outside: a request without a login must be redirected to the login page, not answered with the file. The bucket's `r2.dev` URL stays off.
+  - *Neither stops a client passing on a file they have downloaded.* The licence terms are the control; the tokens and logins only decide who can fetch.
+- **Enforced limits require a server.** Neither way in meters use, and neither reports what was downloaded. If quotas are wanted when access is sold, a Cloudflare Worker in front of the internal bucket checks a subscriber key, issues short-lived presigned URLs, and enforces a byte quota per key per day; it is not planned otherwise. Limiting by extent is only practical through tiles: the private tier can serve tile sets only, and quota whole tiles.
 - **The public tier needs no limit.** Egress is free and requests are cheap.
-- **A ref path exists in exactly one tier,** so code never names a tier. `get_path` tries public, then private if credentials exist.
+- **A ref path exists in exactly one tier,** so code never names a tier. `get_path` tries public, then internal if credentials exist; an unpublished dataset resolves only from a local or shared copy.
 
 ## The sync and status tool
 
@@ -555,7 +564,7 @@ The first version is **read-only** and useful before R2 holds anything: it hashe
 | E | `rung=` and `subset=` window reads, `base_data_cache`, size guard; then `tileset`, `class_stack` and `zone_set` datasets | hazelbean |
 | C3 | Browsable pages at `data.teemlabs.org`: `hb.write_base_data_index_pages`, templates in `docs/base_data/`, rebuilt after every real publish. Done. | hazelbean, devstack |
 | F | Drive mirror publishing, `get_path` submissions root and redirect, `hb.promote_base_data_submission`, and the `get_path` section of the conventions (`contributing_base_data.qmd` is already rewritten) | hazelbean, docs |
-| G | Private tier: per-person tokens, then a Worker with byte quotas | Cloudflare, hazelbean |
+| G | Internal tier. Done 2026-11-20: the bucket, a test token, the Access login at `internal.teemlabs.org`, and the three tier names in the manifests. Not built: publishing `tier=internal` rows, the client instructions, the internal pages of links (the plan is in `todo.md`). A Worker with byte quotas only if quotas are wanted. | Cloudflare, hazelbean, devstack |
 
 ## Open questions {#open-questions}
 
@@ -564,5 +573,5 @@ The first version is **read-only** and useful before R2 holds anything: it hashe
 3.  **Who the curators are,** meaning who holds R2 write tokens.
 4.  **Catalogue scale.** One JSON file per dataset version, with full snapshots per release, is simple and adequate for thousands of datasets. If releases become large, snapshots can store only changes relative to their parent.
 5.  **CORS** on the public bucket, needed only if browser-based maps will read from it.
-6.  **Private bucket name.** `teems-private-data` is proposed to match `teems-public-data`; it is not created yet.
+6.  **Internal bucket name.** Settled: `teems-private-data`, matching `teems-public-data`, created 2026-11-20, before the tier was renamed internal (an R2 bucket cannot be renamed, only replaced).
 7.  **Whether to keep the Google Cloud fallback (tier 12).** It keeps refs working for users without a local copy until R2 is populated, but it serves data known to be out of date. The alternative is to drop it now and let uncatalogued refs fail with a clear message.

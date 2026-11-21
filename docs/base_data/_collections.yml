@@ -40,6 +40,36 @@ lulc/glc_fcs30d:
     cells the record leaves out are taken from the ESA CCI / C3S map of the same year, reclassified to this legend; and
     the legend's palette is in the header, so QGIS shows the classes in their colours.
 
+crops:
+  title: Crops
+  tagline: Where each crop is grown
+  about: >-
+    Global maps of crops: which crop, or which crops together, each cell grows. Derived from crop-specific area maps
+    scaled to national statistics.
+
+crops/cropgrids:
+  title: CROPGRIDS crop classes, 2020
+  tagline: The dominant crop and the crop mix of every 0.05 degree cell
+  about: >-
+    Two class maps derived from CROPGRIDS v1.08 (Tang et al., 2024), which maps the area of 173 crops around 2020. The
+    dominant crop map gives each cell the crop with the largest area; the crop mix map adds 74 classes for crops grown
+    together, such as maize and soybeans. About 5.5 km cells, one legend for both. CC-BY-4.0.
+
+forests:
+  title: Forests
+  tagline: Global maps of forest type and management
+  about: >-
+    Global forest maps as categorical POGs, each keeping its source map's original classes.
+
+forests/global_forest_management:
+  title: Global forest management type, 2020
+  tagline: Natural, planted, plantation and tree-crop forest at 100 m
+  about: >-
+    The experimental 2020 update (De Keersmaecker et al. 2026; Zenodo 20396072; VITO, IIASA and WRI) of the Lesiv et al.
+    (2022) forest management layer, on the 1-arcsecond rung, each 100 m source cell a 3 x 3 block. Each tree-covered cell is
+    naturally regenerating forest with or without signs of management, planted forest, plantation forest, rubber, oil
+    palm, tree crops, agroforestry or other trees. 0 is no tree cover, and also ocean and unmapped land. CC-BY-4.0.
+
 cartographic:
   title: Cartographic
   tagline: Region boundaries as vectors and rasters

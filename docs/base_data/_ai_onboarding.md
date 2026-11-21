@@ -20,7 +20,9 @@ one canonical, versioned store:
 
 - **Cloudflare R2 is the truest source.** Bucket `teems-public-data` in the Cloudflare account
   `5df720878481d59b0cac2864b632248c` (the jandrewjohnson@gmail.com login), served publicly at `https://data.teemlabs.org`.
-  A private bucket (`teems-private-data`, for paid access) is planned, not created.
+  An internal bucket (`teems-private-data`, for licensed and paid access) exists since 2026-11-20 and is empty but for a test image:
+  read by script with a per-client token, or in a browser by login at `https://internal.teemlabs.org`. Publishing to
+  it is not built (see "Current state", 2026-11-20).
 - **The maintainer's local `~/Files/base_data` is the reference copy** it is published from.
 - **Google Drive** becomes a submissions inbox (`NatCapTEEMs/Files/base_data_submissions/`, beside `base_data/`) and,
   later, a generated read-only mirror. The old Google Cloud bucket is abandoned, not migrated.
@@ -67,9 +69,27 @@ base_data/lulc/esa/
     raw/                               input exactly as downloaded; never listed, uploaded or resolved by get_path
 ```
 
-Manifest columns: `ref_path, kind, tier, variable_class, license, units, data_source, description, code`. Public
+Since 2026-11-19 a new dataset folder also holds `<name>_base_data_legend.csv` for its categorical rasters (`id, label,
+name, description, color`; built from the source's own documentation) and a generated `readme.md`
+(`hb.write_base_data_readme`, called by `hb.add_directory_to_base_data` on every real run: the docstring, the manifest's
+metadata, each legend as a table and as a QGIS colour map). The legend's colours go into the raster's header when its
+POG is built and its classes onto the folder page and into the yml sidecar. Existing rasters are not rebuilt for this.
+See "Base data dataset folders and `raw/`" in `_conventions_reference.md` and "Legends" in `contributing_base_data.qmd`.
+
+Also since 2026-11-19, a continuous raster names a colour ramp in the manifest's `color_ramp` column, chosen by what its
+zero means: `proportion #rrggbb` (a share, 0 to 1), `divergent #rrggbb #rrggbb` (a change, symmetric: plus and minus the
+larger of |min| and |max|), `amount #rrggbb <median> <high>` (any other quantity of which zero means none; the median and
+98th percentile of the non-zero cells) and `measure <viridis|magma|cividis> <low> <high>` (zero a value like any other; 2nd
+and 98th percentiles). The first three are transparent at exactly 0 and opaque elsewhere. `hb.get_color_ramp_stops`,
+`hb.get_qgis_color_ramp`, `hb.complete_color_ramp` (fills in an amount's or measure's numbers at listing),
+`hb.get_raster_quantiles`, `hb.set_base_data_color_ramp` (rows already listed). Every continuous raster listed on
+2026-11-19 was given one that day (417 rows; the ingestion scripts pass the same ramps), and
+`base_data/base_data_layers.qgz` draws them.
+
+Manifest columns: `ref_path, kind, tier, variable_class, license, units, data_source, description, code, legend,
+color_ramp` (`legend` and `color_ramp` optional when reading: older manifests lack them). Public
 single-file rows publish: `kind=pog` (.tif), `vector` (.gpkg) and `table` (.csv, .xlsx), since 2026-10-23; shapefiles
-and `tier=private` don't yet. `variable_class` is `extensive | intensive | categorical | covariate`.
+and `tier=internal` don't yet; `tier=unpublished` rows are listed and hosted nowhere (the three tiers: "Current state", 2026-11-20). `variable_class` is `extensive | intensive | categorical | covariate`.
 
 Three kinds of ingestion script: (1) raw ingest living entirely in base_data (`lulc/esa`); (2) a thin call to code in
 another repo (`pyramids`, calling `hb.write_ha_per_cell_pog`); (3) a bespoke move of a finished project's outputs (also
@@ -222,6 +242,78 @@ so a script never stays armed. One log line says which.
   file's yml) first, then the subfolder cards and tree, then Processing steps (the docstring as Markdown through
   `_get_docstring_markdown`, no longer an HTML box); cards show the first three sentences of a folder's text
   (`_first_sentences`), its page the whole text.
+- 2026-11-19 to 20: the private tier's Cloudflare side. Decided: one private bucket with two ways in (the proposal's
+  "Tiers and access" has the design and the reasons; `todo.md`, under hazelbean, has the nine-step plan and what is
+  left). The user set it up in the dashboard, step by step: bucket `teems-private-data` (`r2.dev` URL off); Zero Trust
+  on the free plan, team domain `internal-teemlabs-data.cloudflareaccess.com`; a self-hosted Access application on
+  `internal.teemlabs.org` with the policy "Initial" (Allow, Include Emails: the curator only; login by emailed code);
+  that hostname connected to the bucket as a custom domain; a read-only Account API token scoped to the bucket, the
+  curator's test token. Checked: `curl -sI https://internal.teemlabs.org/test-image.png` answers 302 to the login page
+  (it answered 200 with the file while the application did not exist yet, the domain having been attached first: the
+  application must come first), and `gdalinfo /vsis3/teems-private-data/test-image.png` read the image with
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_ENDPOINT=<account id>.r2.cloudflarestorage.com`,
+  `AWS_REGION=auto` and `AWS_VIRTUAL_HOSTING=FALSE` set. Not done: whether the curator's write token
+  (`HB_R2_*` in `machine.env`) covers the new bucket; publishing `tier=private` rows (`BUCKET` is one constant in
+  `base_data_processing.py`); client tokens and Access groups; the client instructions; the private pages. Cloudflare
+  account changes are the user's to make: say what to click and check the result from outside, never ask for a secret
+  in chat. Prices checked the same day: R2 Standard $0.015 per GB a month with free egress, cheaper than Google Cloud
+  Standard ($0.020); Google's cold classes are cheaper to hold but one download costs about a year of the saving, so the
+  private tier stays on R2.
+- 2026-11-21: `readme.html` with every readme, at the user's request (a folder ingested after the last publish had a
+  readme and no page). `hb.write_base_data_readme` now ends by calling `write_base_data_readme_html(manifest_paths=[its
+  manifest])`, so `add_directory_to_base_data`, `set_base_data_legend` and the colour ramp setter all write the page; no
+  ingestion script changed. `site_dir` became optional and defaults to the new module constant `SITE_DIR`
+  (`~/Files/earth_economy_devstack/docs/base_data`); with no templates there, or no Quarto, the page is skipped with a
+  log line. One Quarto render per readme adds a few seconds to a real run. The tests set `SITE_DIR` to a missing folder
+  (autouse fixture `no_site_templates`) so only `test_writing_the_readme_writes_its_page` renders. `publish_base_data.py`
+  still renders every folder after a real publish.
+- 2026-11-20, later: `readme.html`. `hb.write_base_data_readme_html(site_dir, base_data_dir=None, manifest_paths=None)`
+  renders each dataset folder's `readme.md` through `_folder_page.qmd` and `_styles.css` (one Quarto project, a numbered
+  folder per readme, `embed-resources`) and writes `readme.html` beside it: the readme's text as the body, the site's
+  root-relative links rewritten to `https://data.teemlabs.org/`, breadcrumbs unlinked below the site (the folder may be
+  unpublished), a swatch before every `#rrggbb` in backticks, no release in the footer. It returns nothing and logs when
+  Quarto is missing. `publish_base_data.py` calls it after a real run only (a dry run writes nothing); all 19 readmes
+  were rendered by hand that day. `README_HTML_NAME` is in `NOT_DATA`; the `base_data` `.gitignore` already ignores
+  `*.html`. `_styles.css` gained rules for plain Markdown tables (`.page table:not(.datasets)`), which the site's
+  docstring tables get too at the next page build. Test: `test_the_readme_is_rendered_as_a_page_beside_it`.
+- 2026-11-20: three tiers in the manifest, at the user's request: `public`, `internal` (the bucket behind the token and
+  the login, called private until now; the bucket keeps the name `teems-private-data`) and `unpublished` (part of base
+  data and listed, but hosted nowhere because of its size, living on hard drives: most GLC_FCS30D years). Built:
+  `TIERS` in `base_data_processing.py`; `add_directory_to_base_data` reports a tier outside it as a problem;
+  `publish_base_data_from_manifests` raises on one, gives an unpublished row the status `unpublished` (counted in the
+  log, not named) and an internal row `unsupported`, since nothing publishes to the internal bucket yet. All 482 rows
+  that said `private` (14 manifests) now say `unpublished`, which changes nothing about what is hosted; most of them
+  are not large and were only being held back (CROPGRIDS, HydroSHEDS, GLW4 and others), so each still needs the
+  user's decision: `public`, `internal`, or stay. The four ingestion scripts that set the tier (glc_fcs30d, worldcover,
+  gleam3, glw4) now write `unpublished`. Entries above this one say private where they mean what was true then.
+- 2026-11-20, later: retiring. `hb.retire_base_data(ref_paths, note, remove_archived=False, site_dir=None,
+  base_data_dir=None, dry_run=True, client=None)` withdraws published datasets: it commits a release whose `datasets`
+  leaves them out (and names them under `retired`), then deletes their files, yml sidecars and the pages of folders left
+  with nothing published, and rebuilds the pages when given `site_dir`. Catalogue entries stay. Run from
+  `earth_economy_devstack/retire_base_data.py`. Test: `test_retiring_a_dataset_drops_it_from_a_new_release_and_deletes_its_files`.
+  Why: `forests/global_forest_management/forests_global_forest_management_2020.tif` (an earlier 3-arcsecond build,
+  renamed and rebuilt locally after release 2026.11.17.1) was deleted from the bucket by hand at the user's request,
+  with its sidecar and folder page; it was retired in release 2026.11.20.1 the same day (196 datasets remain). It was
+  the only published file under `forests/`, so the site has no forests collection until one is published.
+- 2026-11-20, later: the `crops` collection, at the user's request: release 2026.11.20.2 publishes
+  `crops/cropgrids/cropgrids_dominant_crop_2020.tif` and `cropgrids_crop_mix_2020.tif` only (198 datasets now). Its
+  ingestion script gained the legend writer (`write_crop_class_legend`: 248 classes, names and FAOSTAT items from
+  `raw/CODES.zip`, colours ours), makes the two maps categorical POGs in place, lists them as public and writes
+  `tier="unpublished"` for the 346 per-crop POGs. `_collections.yml` has `crops` and `crops/cropgrids`. The run
+  uploaded 75 yml sidecars, most of them for datasets whose legend or ramp text had changed since the last publish.
+- 2026-11-20, evening: the internal tier is published to, with one catalogue for both tiers (the user's design: all
+  files listed on the public pages, internal ones with their description and a note that they need credentials; later
+  the unpublished ones as available on request, and perhaps a free allowance by size, which needs a Worker). Built:
+  `BUCKETS` and `URLS` in `base_data_processing.py`; `publish_base_data(..., tier="public")` sends a dataset's staged
+  file, plain path, tiles and archived versions to its tier's bucket and writes the tier into its catalogue entry and
+  into the release's `datasets` (an entry without one is public); `publish_base_data_from_manifests` publishes
+  internal rows and reports `tier_changed` for a row listed on another tier than it is published on;
+  `write_base_data_index_pages` links an internal file to `https://internal.teemlabs.org/<ref path>` with a
+  "requires credentials" pill (`.pill.credentials` in `_styles.css`); `retire_base_data` deletes from the tier's
+  bucket; `linneabean/metadata.py` gives an internal file's sidecar the internal address. Releases, catalogue, sidecars
+  and pages stay in the public bucket. Tests: `test_an_internal_row_is_published_to_the_internal_bucket_and_recorded_in_the_one_release`,
+  `test_an_internal_file_is_listed_on_the_public_page_as_requiring_credentials`; `FakeR2` has a second bucket. First
+  use: `forests/gmw` (six rows, a trial). Not built: `get_path` reading the internal tier, unpublished rows on the pages.
 - Pending for the user: create `NatCapTEEMs/Files/base_data_submissions/` on Drive and move the old `base_data/submissions/` contents there; upload the pages once more to pick up the latest footer links; commit both repos.
 
 ## Not built yet (see the proposal's implementation order)
@@ -230,7 +322,8 @@ so a script never stays armed. One log line says which.
 - D: `get_path` R2 tier (release fetch, hash-checked download, lock files, temporary Google Cloud fallback with a warning).
 - E: `rung=` / `subset=` window reads into `base_data_cache/`, size guard; tileset, class_stack and zone_set datasets.
 - F: Drive mirror, `get_path` resolving `base_data_submissions/…` refs and redirecting promoted ones, `hb.promote_base_data_submission`. Until then contributors use `prepend_possible_dirs=[~/Files]`.
-- G: private tier.
+- G: internal tier. The bucket and both ways in exist (2026-11-20); publishing to it, the client instructions and the
+  internal pages do not. The plan is the internal-tier item in `todo.md`.
 - Publishing a metadata-only change (bytes unchanged → stays `unchanged`, catalogue keeps old metadata).
 - Recording a derived dataset's parent in the catalogue's `depends_on` (the gate derives it only from a POG's denominator). Proposed as an optional `depends_on` manifest column; deferred.
 - seals7 binaries and convolutions as manifest rows (see the base_data section); a `_collections.yml` entry for `lulc/esa/seals7` once it publishes.

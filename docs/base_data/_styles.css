@@ -90,7 +90,14 @@ table.datasets td.file a { font-family: var(--mono); font-weight: 600; white-spa
 table.datasets td.meta { font-size: .85rem; color: var(--muted); min-width: 220px; }
 table.datasets .archive { display: inline-block; font-family: var(--mono); font-size: .8rem; margin-right: 6px; }
 table.datasets td.yml a { font-family: var(--mono); font-size: .85rem; }
+/* A plain Markdown table (a readme rendered as readme.html, a table in a docstring), in the look of table.datasets.
+   Pandoc gives a long table equal column widths; they are set aside so each column takes what its text needs. */
+.page table:not(.datasets) { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; font-size: .92rem; margin: 0 0 20px; }
+.page table:not(.datasets) col { width: auto !important; }
+.page table:not(.datasets) th, .page table:not(.datasets) td { padding: 7px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.page table:not(.datasets) thead th { background: var(--surface-2); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
 .pill { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+.pill.credentials { background: #fff4e0; border-color: #e0b060; color: #7a4a00; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
 .card {

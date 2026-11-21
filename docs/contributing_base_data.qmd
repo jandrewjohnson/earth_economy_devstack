@@ -118,6 +118,8 @@ Each dataset folder in `base_data/` carries its own lineage beside its data:
 base_data/lulc/esa/
     lulc_esa_base_data_ingestion.py    raw input -> the files below, then writes the manifest
     lulc_esa_base_data_manifest.csv    one row per dataset in this folder, with its metadata
+    lulc_esa_base_data_legend.csv      the classes of a categorical raster (new datasets, since 2026-11-19)
+    readme.md                          generated from the three files above (new datasets, since 2026-11-19)
     lulc_esa_1992.tif ... lulc_esa_2022.tif
     raw/                               the raw input, exactly as downloaded (never uploaded)
 ```
@@ -162,8 +164,78 @@ hb.add_directory_to_base_data(SOURCE_DIR, "air_quality", manifest_path, variable
 | `variable_class` | For rasters: `extensive`, `intensive`, `categorical` or `covariate`. |
 | `license`, `units`, `data_source`, `description` | Required; copied into the catalogue entry and shown on the folder's page. |
 | `code` | The script that produced the files. |
+| `color_ramp` | For a continuous raster: `proportion #rrggbb`, `divergent #rrggbb #rrggbb`, `amount #rrggbb <median> <high>` or `measure <ramp> <low> <high>` (see [Colour ramps](#color-ramps)). Empty for other files, and absent from manifests written before 2026-11-19. |
+| `legend` | For a categorical raster: the file name of its legend, beside the manifest. Empty otherwise. Manifests written before 2026-11-19 lack the column and read as if it were empty. |
 
 Leave `DRY_RUN = True`, read the report, then set it to `False` and run the script again. `DRY_RUN` can also be a date, `"2026-10-20"`: a real run on that day, and a dry run again from the next day on, so a script never stays armed (`hb.resolve_dry_run`).
+
+### Legends for categorical rasters, and the readme {#legends}
+
+A categorical raster is only usable with its classes, so from 2026-11-19 every categorical raster added to the store comes with a **legend**, `<name>_base_data_legend.csv` beside the manifest, one row for every value the raster can hold:
+
+| Column | Meaning |
+|------------------------------------|------------------------------------|
+| `id` | The cell value, a whole number from 0. |
+| `label` | A short lowercase label, as [Conventions](conventions.qmd) defines one. |
+| `name` | The class's name for people, short enough for a map legend. |
+| `description` | What the class is: the source's definition, written out, not the name again. |
+| `color` | The class's colour, `#rrggbb`. |
+
+Every cell is filled, and the file is UTF-8 with a byte order mark like the manifests. Build it from the source: the article, the product user guide or the style file the provider ships give the names, the definitions and usually the colours. Say in the ingestion script's docstring which document they came from, and when the source has no colours, that the colours are ours. One legend serves every raster that shares it.
+
+Give it to the listing call, for every categorical file or by pattern:
+
+``` python
+hb.add_directory_to_base_data(SCRIPT_DIR, "lulc/esa", manifest_path, variable_class="categorical",
+                              legend="lulc_esa_base_data_legend.csv", dry_run=DRY_RUN, **METADATA)
+# or: overrides={"*_class_*.tif": {"variable_class": "categorical", "legend": "..._base_data_legend.csv"}}
+```
+
+It checks the legend (`hb.read_base_data_legend`), records it in the manifest's `legend` column, and writes the colours into the header of every raster it converts, so QGIS and other viewers show the classes in their colours unasked. A script that builds its POGs itself passes the colours at that point, `hb.make_path_pog(..., color_table=hb.get_legend_color_table(legend_path))`: a colour table can only be written while a POG is built, because editing a finished POG's header breaks its cloud-optimized layout. For the same reason rasters already in the store are not given legends retroactively; they get one when they are next rebuilt. For a dataset that was listed before it had a legend, `hb.set_base_data_legend(manifest_path, "<name>_base_data_legend.csv")` names the legend on the categorical rows already in the manifest and rewrites the readme, without touching a raster (`include=[...]` limits it to some files); the page, the sidecar and the readme then show the classes, and the readme says that the rasters' headers carry no colours yet. This was done on 2026-11-19 for the nine folders with categorical rasters at the time (`lulc/esa`, `lulc/esa/seals7`, `lulc/glc_fcs30d`, `forests/global_forest_management`, `forests/gmw`, `forests/tmf`, `water/hydrosheds`, `osm/rwa`, `osm/saint_paul_mn`). A categorical raster listed without a legend is a warning in the report, not a refusal: a raster of zone ids such as `ee_r264_ids.tif` has none, since its values are keys into a correspondence.
+
+The legend then appears in three places without further work: on the folder's page (a **Legend** section after Metadata, with a swatch for each class and the QGIS colour map to copy), in each file's yml sidecar (the classes in the band description), and in the folder's **`readme.md`**.
+
+The readme is generated by `hb.write_base_data_readme`, which `hb.add_directory_to_base_data` calls at the end of every real run. It holds what the folder's page shows, as a file that sits with the data: the first paragraph of the ingestion script's docstring, the metadata the files share and a table of the files, each legend as a table (value, label, name, colour as hex and RGB, description) and as a QGIS colour map, and the docstring as the processing steps. To use the colour map, save the block as a `.txt` file and load it in QGIS under Layer Properties, Symbology, Paletted/Unique values, Load Color Map from File. Never edit the readme: change the docstring, the metadata or the legend and rerun the script. Readmes and legends are tracked in the `base_data` repository with the scripts and manifests; they are not datasets, so they are not listed or uploaded.
+
+Each readme also has a page, **`readme.html`** beside it: the readme in the look of data.teemlabs.org, as one file that opens from disk with no server and no connection (the styles and the logo are inside it). `hb.write_base_data_readme_html(site_dir)` renders a readme through the site's own folder page template (`docs/base_data/_folder_page.qmd` and `_styles.css`; needs Quarto). Whatever writes a readme writes its page too, so a real run of an ingestion script leaves both; the templates are looked for in `~/Files/earth_economy_devstack/docs/base_data`, and where they or Quarto are missing the page is skipped with a message. `publish_base_data.py` also renders every folder's page at the end of every real run. It differs from the folder's page on the site in two ways: it exists for folders that are not published, and it has none of what only a release knows (versions, sizes, download links). To refresh every page without publishing, call the function yourself. The pages are derived from the readmes, so they are ignored by the `base_data` repository and never listed or uploaded.
+
+### Colour ramps for continuous rasters {#color-ramps}
+
+A continuous raster has no classes to list, and a float GeoTIFF cannot carry colours in its header, so how it should be drawn is declared in the manifest's `color_ramp` column. Two questions settle which of the four kinds a raster takes:
+
+1.  **Does a cell of exactly 0 mean there is nothing there?** Then zero is drawn transparent and every other cell opaque: nothing-here shows the map underneath, and very-little-here is still visible.
+2.  **Do the values have a middle they run away from in two directions?** Then the ramp has two colours and is centred on that middle.
+
+| `color_ramp` | Zero means | For | How it is drawn |
+|-------------------|-------------------|-------------------|-------------------|
+| `proportion #rrggbb` | nothing there | A share of the cell, 0 to 1 (cropland share, tree cover, degree of modification). | Transparent at 0; a faint, opaque tint of the colour just above 0; the colour itself, strong, at 1.0. Always 0 to 1, whatever the raster's own range. |
+| `divergent #rrggbb #rrggbb` | no change | A change: a difference between years or scenarios, a gain or loss, an anomaly. | The first colour at the largest decrease, fading to its tint just below 0; transparent at 0; the second colour's tint just above 0, rising to that colour at the largest increase. Symmetric about zero. |
+| `amount #rrggbb` | nothing there | Any other quantity from 0 upward: hectares, tonnes, counts, a density, a yield, a percent of observations. | Transparent at 0; faint just above 0; the colour halfway to strong at the median of the non-zero cells; strong at their 98th percentile and above. |
+| `measure viridis` | a value like any other | A measurement: elevation, temperature, distance, a score. | Opaque throughout. A many-hued ramp (`viridis`, `magma` or `cividis`) spread evenly from the 2nd percentile of the cells to the 98th. |
+
+The variable class does not decide this. An intensive raster can be a proportion, an amount (a density) or a divergence; a covariate whose zero means "never" (JRC surface water occurrence, the percent of observations in which a cell was water) is an amount. Ask the two questions of the data.
+
+**Colours.** A proportion's or an amount's colour should fit the subject and be strong at the top: a dark green for forest, a blue for water. A divergent pair should read as opposites and be separable by the colour-blind: `#b2182b #2166ac` (red, blue) is the default for loss and gain, `#8c510a #01665e` (brown, blue-green) suits vegetation; never red against green. A measure names one of three ramps that are perceptually even and survive greyscale: `viridis` by default, `magma` where a dark low end suits, `cividis` for the most colour-blind-safe.
+
+**A divergent ramp is symmetric.** Its range is minus to plus the larger of the raster's |minimum| and |maximum|, from the POG's exact statistics: a raster running from -2 to 8 is drawn on -8 to 8. Equal changes in either direction then get equally strong colours; a ramp stretched from -2 to 8 would paint a small loss as strongly as a large gain.
+
+**An amount is anchored on percentiles, because quantities are skewed.** Maize area per 0.05 degree cell has a median of 32 ha, a 98th percentile of 797 and a maximum of 2,919: drawn straight from 0 to the maximum, half of the cells with maize would sit in the faintest hundredth of the ramp. Anchoring the middle of the ramp on the median and its top on the 98th percentile puts half of those cells in each half of the ramp, and lets the top 2 percent saturate. Zeros are left out of both numbers, or a mostly empty raster would have a median of 0. A measure uses the 2nd and 98th percentiles for the same reason at both ends.
+
+**The numbers are taken from the raster for you.** Give `amount #08306b` or `measure viridis` and `hb.add_directory_to_base_data` completes it when it lists the raster (`hb.complete_color_ramp`), so the manifest holds, say, `amount #08306b 32.3 797`. They come from full-resolution cells, sampled where the raster has data, and are rounded to three digits. Write the two numbers by hand when several rasters must share one scale (the years of a series), since that is what makes their colours comparable.
+
+``` python
+OVERRIDES = {"*_proportion.tif": {"color_ramp": "proportion #006d2c"},
+             "*_change_*.tif": {"color_ramp": "divergent #b2182b #2166ac"},
+             "*_tonnes.tif": {"color_ramp": "amount #54278f"},              # median and 98th percentile filled in per file
+             "*_density_????.tif": {"color_ramp": "amount #54278f 12 340"}, # one scale for every year
+             "elevation.tif": {"color_ramp": "measure viridis"}}
+```
+
+**An extensive raster's ramp holds at its own cell size only.** Its overviews are sums over larger and larger cells, so its values grow as a viewer zooms out and reads from them (the maize 98th percentile is 797 ha at 0.05 degrees and 14,840 at 0.25): zoomed out, the whole map goes to the strong colour. No ramp fixes that. Where a quantity should read correctly at every zoom, publish it as a proportion or a density as well, whose overviews are means, and put the ramp on that.
+
+For rasters listed before they had a ramp, `hb.set_base_data_color_ramp(manifest_path, "amount #08306b", include=[...])` names it on the continuous rows already in the manifest, taking each raster's numbers as it goes, and rewrites the readme; no raster is written. This was done on 2026-11-19 for every continuous raster then listed (417 rows in ten folders); each ingestion script's docstring says which ramp its rasters have and that the colours are ours.
+
+The folder's page shows each ramp as a bar with a sentence, the yml sidecar carries the sentence, and the readme gives the sentence and the QGIS colour map, which loads under Layer Properties, Symbology, Singleband pseudocolor, Load Color Map from File. A new continuous raster listed without a ramp is a warning in the report. Two cases are not covered and are left without one: values that wrap around (an aspect, a day of the year), which need a cyclic ramp, and values with a middle that is not zero (a ratio centred on 1), which are better stored as the difference from that middle and given a divergent ramp.
 
 ### Promoting a submission
 
@@ -194,8 +266,10 @@ It finds every `*_base_data_manifest.csv` under `base_data/`, combines them (a r
 | `needs_pog` | Listed, but not a POG yet: a real run converts it first, using its row's `variable_class`. |
 | `unfinished` | Published, but an earlier run stopped before moving it into place: a real run finishes it. |
 | `missing_locally` | Listed, but not in your `base_data/`. |
-| `unsupported` | A kind or tier publishing can't handle yet: a shapefile, a VRT or tile set, or the private tier. |
-| `not_in_manifest` | Published, but no manifest lists it. |
+| `unsupported` | A kind publishing can't handle yet: a shapefile. |
+| `tier_changed` | Published on one tier and listed on another. Nothing is done: retire it with `retire_base_data.py`, then publish it on the new tier. |
+| `unpublished` | Its tier is `unpublished`: listed, and hosted nowhere. The report counts these and does not name them one by one. |
+| `not_in_manifest` | Published, but no manifest lists it. To withdraw it, name it in `retire_base_data.py` (`hb.retire_base_data`): a new release without it, then its files are deleted. |
 
 Every new and changed dataset first passes the gate (`hb.is_path_pog(full_check=True)`, required metadata, naming rules, dependencies), or nothing is published. When the dry run shows no problems, set `DRY_RUN = False` and run it again. The new and changed rows are published together as **one release**: staged, the versions they replace archived under `static/` (pass `archive_previous=False` to save the storage instead), then committed atomically. If another curator's release commits first, nothing from yours is kept and it asks you to rerun. Rerunning is always safe.
 
@@ -217,6 +291,7 @@ Each part of a page comes from one file:
 | The subfolder cards and tree on a folder page (headed Datasets on a collection's page, Derived products on a dataset's) and the tree on the landing page | Nothing: they list every published folder, with its title, tagline and dataset count, from the same sources. |
 | A folder's Processing steps | The docstring of its `*_base_data_ingestion.py`, as Markdown: hard-wrapped prose, numbered or bulleted steps (a blank line is added before a list for Pandoc), `<name>` placeholders stay text. |
 | The file table | The ingestion script's `METADATA` and `OVERRIDES`; rerun it to rewrite the manifest. |
+| A folder's Legend section | The folder's `<name>_base_data_legend.csv`, named in the manifest's `legend` column (see [Legends](#legends)). |
 | A file's yml sidecar | Nothing by hand: it is rebuilt from the manifest row and the catalogue entry on every real publish. The contact it names is `CONTACT` in `publish_base_data.py`. |
 | The landing page | `docs/base_data/_landing.html` |
 | The folder pages' layout | `docs/base_data/_folder_page.qmd` |
@@ -240,6 +315,7 @@ The site relies on one Cloudflare setting, already in place: a URL Rewrite rule 
 - `hb.promote_base_data_submission`.
 - The Drive mirror of the latest release, and automatic release notes.
 - Publishing a metadata-only change.
-- Window reads (`rung=`, `subset=`) and the private tier.
+- Window reads (`rung=`, `subset=`).
+- Reading the internal tier through `p.get_path`, the client instructions, and listing unpublished rows on the pages as available on request. Publishing to the internal tier works since 2026-11-20: set a row's `tier` to `internal` and its file goes to the bucket behind the token and the login, while its description, sidecar and row on the public page stay public, marked as requiring credentials; see [Tiers and access](proposal_base_data_store.qmd#tiers).
 
 The [proposal's implementation order](proposal_base_data_store.qmd#implementation-order) tracks them.

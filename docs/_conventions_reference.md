@@ -435,10 +435,15 @@ data came from:
 base_data/lulc/esa/
     lulc_esa_base_data_ingestion.py    raw input -> the files below, then writes the manifest
     lulc_esa_base_data_manifest.csv    one row per dataset in this folder, with its metadata
+    lulc_esa_base_data_legend.csv      the classes of a categorical raster: id, label, name, description, color
+    readme.md                          generated: the summary, the metadata, every legend, the processing steps
     lulc_esa_1992.tif ... lulc_esa_2023.tif
     raw/                               the raw input, exactly as downloaded (never uploaded)
     intermediate/                      the run file's task folders (ProjectFlow; never uploaded)
 ```
+
+(The legend and the readme are required of datasets ingested from 2026-11-19 on; folders made before then are not
+rewritten to have them, and get them when their ingestion script next has a real run.)
 
 - **`<name>_base_data_ingestion.py`** is the dataset's lineage, read top to bottom: from `raw/` (or from code in another
   repo, or from a finished project's outputs) to the files at their ref paths, ending with the manifest. It is the only
@@ -462,6 +467,105 @@ base_data/lulc/esa/
 - **A step whose history isn't known is stated, not skipped.** If how some files were produced was never recorded, the
   script has a function for that step whose only job is to say so (and to stop if those files are missing), so the gap
   is visible in the lineage rather than silent.
+- **Continuous rasters are Float32, or Float64 where the source is.** A raster keeps the floating-point type its source
+  has: Float32 in most cases, Float64 when the provider delivers Float64 values (they are not cast down) and for the
+  reference rasters others are multiplied by (`ha_per_cell`). A Float32 source is never widened: the file grows and
+  holds nothing more. Totals are added up in double precision whatever the storage (`array.sum(dtype=np.float64)`),
+  which matters far more than the storage type. The reasons and the measured sizes and errors are in `pogs.qmd`,
+  "Floating-point types".
+- **A categorical raster comes with a legend, and carries its colours.** (Since 2026-11-19.) Every categorical
+  raster added to base data has a legend file, `<name>_base_data_legend.csv` beside the manifest, with one row for
+  every value the raster can hold and the columns `id` (the cell value), `label` (an EE Spec label), `name` (for a map
+  legend), `description` (what the class is) and `color` (`#rrggbb`); every cell is filled. It is a labels file with a
+  colour, so `id`, `label`, `name` and `description` mean what they mean everywhere else in this document. Build it from
+  the source: take the names, the definitions and the colours from the article, the product user guide or the style
+  file the provider ships, cite which in the ingestion script's docstring, and write a class's definition out rather
+  than repeating its name. Where the source gives no colours, choose them so that related classes read as related, and
+  say in the docstring that they are ours. The ingestion script passes the legend to `hb.add_directory_to_base_data`
+  (`legend=`, or per file through `overrides`), which then does the rest: the manifest's `legend` column names the
+  file, the colours go into the header of each raster it converts (a raster the script converts itself passes
+  `color_table=hb.get_legend_color_table(<legend>)` to `hb.make_path_pog`), and the dataset's page, its yml sidecar and
+  its readme show the classes. One legend serves every raster that shares it (all the years of a land cover map). A
+  categorical raster listed without a legend is reported as a warning, not refused: the one case with none is a raster
+  of zone ids (`ee_r264_ids.tif`), whose values are keys into a correspondence and whose colours would say nothing.
+  A colour table is written when a POG is built and never afterwards: a finished POG's header cannot be edited
+  without breaking its layout, so an existing raster gets its colours only when it is rebuilt. Its legend need not wait:
+  `hb.set_base_data_legend` names a legend on rows a manifest already lists, changing only the manifest and the readme.
+- **A continuous raster comes with a colour ramp, chosen by what its zero means.** (Since 2026-11-19.) A continuous
+  raster has no classes and a float GeoTIFF cannot hold a colour table, so its colours are declared in the manifest's
+  `color_ramp` column, given to `hb.add_directory_to_base_data` as `color_ramp=` (or per file through `overrides`).
+  There are four kinds, and two questions settle which one a raster takes. **Does a cell of exactly 0 mean there is
+  nothing there?** If so, zero is drawn **transparent**, so that "nothing here" shows the map underneath, and every other
+  cell **opaque**, so that "very little here" is still seen. **Do the values have a middle that they run away from in
+  two directions?** If so, the ramp has two colours and is centred on that middle.
+
+  | Zero means | The values are | Kind | Examples |
+  |---|---|---|---|
+  | nothing there | a share of the cell, 0 to 1 | `proportion #rrggbb` | cropland share, tree cover, degree of human modification |
+  | no change | a difference, either way | `divergent #rrggbb #rrggbb` | change between years or scenarios, gain and loss, an anomaly |
+  | nothing there | any other quantity, 0 upward | `amount #rrggbb [median high]` | hectares of a crop, tonnes of carbon, people, a density, a yield, a percent of observations |
+  | a value like any other | a measurement | `measure <viridis, magma or cividis> [low high]` | elevation, temperature, distance to a road, a score |
+
+  The variable class does not settle it: an intensive raster may be a proportion, an amount (a density) or a divergence,
+  and a covariate whose zero means "never" (the percent of observations in which a cell was water) is an amount, not a
+  measure. Ask the two questions of the data.
+  - **`proportion #rrggbb`.** The colour named is the one a full cell (1.0) takes: strong, and fitting the subject (a
+    green for tree cover, a blue for water, a red or orange for human pressure). Just above 0 the ramp is a faint tint of
+    that colour, opaque; it runs straight from the tint to the strong colour at 1.0. The ramp always spans 0 to 1
+    whatever the raster's own range, so the same colour means the same share in every map.
+  - **`divergent #rrggbb #rrggbb`.** The first colour is the largest decrease, the second the largest increase: a pair
+    that reads as opposites and that the colour-blind can tell apart (a red or brown against a blue or blue-green, never
+    red against green). Each side fades to its own faint tint next to zero. **The range is symmetric**: it is minus to
+    plus the larger of the raster's |minimum| and |maximum|, taken from the POG's exact statistics, so equal changes up
+    and down get equally strong colours and zero is the middle of the ramp. A raster whose larger extreme is 8 and
+    smaller is -2 is drawn on -8 to 8.
+  - **`amount #rrggbb <median> <high>`.** One colour again, faint just above 0 and strong at the top, but not drawn
+    straight to the maximum: quantities are skewed, a few cells holding most of the total (maize area per 0.05 degree
+    cell: median 32 ha, 98th percentile 797, maximum 2,919), and a ramp from 0 to the maximum would leave nearly every
+    cell in its faintest tenth. The ramp instead passes through the colour halfway between faint and strong at the
+    **median of the cells that are not zero** and reaches the strong colour at their **98th percentile**; the top 2
+    percent all take the strong colour. Half of the cells holding anything are then drawn in the lower half of the ramp
+    and half in the upper, however skewed the quantity. Zeros are left out of both numbers: with them in, a raster that
+    is mostly empty would have a median of 0.
+  - **`measure <ramp> <low> <high>`.** No value is singled out, so nothing is transparent and no single colour would
+    do: the ramp is one of three named ones with many hues, perceptually even, readable in grey and by the colour-blind
+    (`viridis` by default; `magma` where a dark low end suits; `cividis` for the most colour-blind-safe). It runs evenly
+    from the **2nd percentile** of the cells to the **98th**, cells beyond either end taking the end colours. A raster's
+    nodata cells are transparent by themselves in a viewer; that is not part of the ramp.
+
+  An amount and a measure carry their two numbers in the manifest so that every reader draws the same map, but they
+  need not be typed: given as `amount #08306b` or `measure viridis`, the numbers are taken from each raster when it is
+  listed (`hb.complete_color_ramp`, from full-resolution cells sampled where the raster has data, rounded to three
+  digits) and the manifest holds the whole text. Write them by hand to hold several rasters to one scale (the years of
+  a series, the crops of a set), which is what makes their colours comparable.
+
+  **An extensive raster's ramp holds at its own cell size only.** Its overviews are sums over ever larger cells (the
+  maize 98th percentile goes from 797 ha at 0.05 degrees to 14,840 at 0.25), so a viewer that draws from the
+  overviews when zoomed out shows every cell at the strong colour. This cannot be fixed in a ramp. Where a quantity is
+  to be read at every zoom, publish it as a proportion or a density, whose overviews are means and keep their scale,
+  and give that the ramp.
+
+  The exact stops are `hb.get_color_ramp_stops`: where zero is transparent, the faint tint (12 percent of the strong
+  colour over white) sits one millionth of the range away from it. The dataset's page, its yml sidecar and its readme
+  state the ramp in a sentence and give it as a QGIS colour map (`hb.get_qgis_color_ramp`; in QGIS: Symbology,
+  Singleband pseudocolor, Load Color Map from File). A new continuous raster listed without a ramp is reported as a
+  warning. Not covered, and left without a ramp: values that wrap around (an aspect in degrees, a day of the year),
+  which need a cyclic ramp, and a raster with a middle that is not zero (a ratio centred on 1), which should be
+  stored as its difference from that middle and take a divergent ramp.
+- **Every dataset folder has a generated `readme.md`.** (Since 2026-11-19.) `hb.write_base_data_readme`, which
+  `hb.add_directory_to_base_data` calls at the end of every real run, writes `readme.md` beside the manifest from the
+  same three sources as the dataset's page on data.teemlabs.org, so the page's content travels with the data: the
+  ingestion script's docstring (its first paragraph as the summary, the whole as the processing steps), the manifest
+  (the metadata the files share, then a table of the files), each colour ramp, and each legend, as a table of value, label, name, colour,
+  RGB and description and as a QGIS colour map (the text of a file QGIS loads under Symbology, Load Color Map from
+  File; `hb.get_qgis_color_map`). It is never edited by hand: change the docstring, the metadata or the legend and
+  rerun the script. The readme and the legend are lineage, tracked in the `base_data` repository beside the script
+  and the manifest; neither is a dataset, so neither is listed or uploaded. Beside the readme sits `readme.html`
+  (since 2026-11-20), the same text in the look of data.teemlabs.org as one file that opens from disk:
+  `hb.write_base_data_readme_html` renders it through the site's folder page template, and `hb.write_base_data_readme`
+  calls that for its own folder (since 2026-11-21), so every ingestion script writes the page with the readme;
+  `publish_base_data.py` renders every folder's again after a real publish. It is derived from the readme, so it is
+  neither edited nor tracked.
 - **A dataset folder stays flat.** When the ingestion script is a ProjectFlow run file, its scenarios CSV is
   `<name>_base_data_scenarios.csv` beside it, not in an `input_template/` folder, and its tasks write their products to
   the ref paths, keeping only intermediates in `p.cur_dir`. The CSV is part of the lineage, tracked beside the script in the `base_data` repository (which
@@ -578,6 +682,14 @@ base_data/lulc/esa/
 - **todo / todoo / todooo** — increasing O's mean *lower* priority (standard,
   lower, lowest). (The priority ordering is deliberately opposite to most
   coders' convention, so it's stated explicitly.)
+- **`todo.md`** — the devstack's one list of deferred work, at the root of `earth_economy_devstack`. A `todo` comment in
+  code marks a spot in that file; work that is larger than a spot, or that belongs to no single line (a function still to
+  be written, a follow-on to a finished change), is an item in `todo.md`, grouped by the repo that owns it, dated, and
+  started with the same `todo` / `todoo` / `todooo` marker for its priority. Add an item when work is deferred, and
+  remove it in the change that does the work: the file lists open work only. An item that came out of a Claude Code
+  conversation ends with a `Conversation:` line (session id, the uuid and UTC time of the message at which the work was
+  raised, and whose session it is), so the discussion behind it can be reopened with `claude --resume <session id>` at
+  that point; the file's header gives the details.
 - **print()** with no space before the paren likely marks debug code to remove;
   **print ()** with a space marks intentional output to keep.
 
@@ -818,7 +930,12 @@ splitting each multi-byte character into garbled pieces.
   (`hb.make_path_pog(..., intermediate_dir=p.cur_dir)`); a function that only
   offers `hb.temp()` names gets `folder=p.cur_dir`. Remove them when the step
   succeeds if they are large and of no further use, and leave them when it
-  fails. Temp space hides work: the 26 GB translate step of a global
+  fails. Base data processing is the exception (since 2026-11-17): there
+  intermediates are kept by default, for the researcher to inspect and to
+  remove (`remove_intermediate_files=False` is the default of
+  `hb.make_paths_pog_tiles`, `hb.add_directory_to_base_data` and
+  `hb.publish_base_data_from_manifests`, and what a new ingestion script
+  passes). A rerun does not reuse them yet; see `todo.md`. Temp space hides work: the 26 GB translate step of a global
   1-arcsecond POG ran for an hour in `hazelbean_temp_<user>`, where nobody
   waiting for it could see it grow or open it, which is the case that made this
   a rule.
