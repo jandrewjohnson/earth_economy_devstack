@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<plugins>
+  <pyqgis_plugin name="Value Tool Categorical" version="1.0.0">
+    <description>Value Tool with category names: displays the values of raster layers at the mouse position, optionally with the category name of each value (e.g. the land-use class) taken from the layer styling or the raster metadata</description>
+    <about>A fork of the Value Tool plugin (https://github.com/jorgealmerio/valuetool) that adds a 'Category names' checkbox. When it is checked, a raster value that has a name is shown as 'name (value)', for example 'Cropland (10)' in a land-use map.
+&lt;p&gt;Names are taken, in order of priority, from the labels of the layer styling (paletted/unique values, or single band pseudocolor with exact or discrete entries), from the raster attribute table and from the GDAL category names. Values without a name are shown as numbers.&lt;/p&gt;
+&lt;p&gt;Everything else works as in Value Tool: values of raster and mesh layers at the mouse position, in a table or a plot. Both plugins can be installed at the same time.&lt;/p&gt;</about>
+    <version>1.0.0</version>
+    <qgis_minimum_version>2.99</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <homepage>https://justinandrewjohnson.com/earth_economy_devstack/misc_tools/</homepage>
+    <tracker></tracker>
+    <repository></repository>
+    <file_name>valuetool_categorical.1.0.0.zip</file_name>
+    <download_url>https://justinandrewjohnson.com/earth_economy_devstack/misc_tools/valuetool_categorical.1.0.0.zip</download_url>
+    <author_name>Justin Johnson (this fork), Jorge Almerio (Value Tool maintainer)</author_name>
+    <category>Raster</category>
+    <tags>raster,mesh,categorical,land use,legend</tags>
+    <create_date>2026-12-01</create_date>
+    <update_date>2026-12-01</update_date>
+    <experimental>False</experimental>
+    <deprecated>False</deprecated>
+  </pyqgis_plugin>
+</plugins>

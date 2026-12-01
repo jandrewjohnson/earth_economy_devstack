@@ -1,0 +1,28 @@
+# Misc Tools
+
+Small tools that support work with the Earth Economy Devstack but are not part of its core repositories.
+
+## QGIS plugin repository
+
+This page is also a QGIS plugin repository. Add it once and QGIS will list the plugins below and offer new versions as upgrades.
+
+1.  In QGIS, open Plugins \> Manage and Install Plugins \> Settings.
+2.  Under Plugin Repositories, click Add.
+3.  Give it a name, such as `Earth Economy Devstack`, and this URL: `https://justinandrewjohnson.com/earth_economy_devstack/misc_tools/plugins.xml`
+4.  Go to the All tab, search for the plugin and click Install Plugin.
+
+## Value Tool Categorical
+
+A fork of the QGIS plugin [Value Tool](https://github.com/jorgealmerio/valuetool), which shows the values of raster layers at the mouse position in a table or a plot. The fork adds a **Category names** checkbox on the Table tab. When it is checked, a value that has a name is shown with it, for example `Cropland (10)` in a land-use map.
+
+Names are taken from the first of these sources that has one for the value:
+
+1.  the labels of the layer styling: paletted/unique values, or single band pseudocolor with exact or discrete entries
+2.  the raster attribute table of the band
+3.  the GDAL category names of the band
+
+Values without a name are shown as numbers. The plugin can be installed next to the original Value Tool.
+
+Without adding the repository, the plugin can also be installed from its zip file, [valuetool_categorical.1.0.0.zip](valuetool_categorical.1.0.0.zip), with Plugins \> Manage and Install Plugins \> Install from ZIP.
+
+Value Tool was written by G. Picard and Etienne Tourigny and is maintained by Jorge Almerio. It is licensed under the GNU General Public License, version 2 or later, as is this fork.

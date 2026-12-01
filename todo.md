@@ -234,3 +234,14 @@ How it is used:
   the archive would also make them usable from any machine.
   Conversation: session `c5f91e3d-36de-4fc9-9fd7-39c66996f054`, message `2bf0f080-c786-4212-a829-c74854a4c921`
   (2026-11-19 18:06 UTC; jajohns, started in `~/Files`).
+- **todo (2026-12-01): put the `valuetool_categorical` QGIS plugin on GitHub and offer its feature upstream.** The plugin
+  (`~/Files/software/valuetool_categorical`, a fork of Value Tool that shows the category names of raster values) is
+  served to the lab from `docs/misc_tools/` as a QGIS plugin repository, but its source is only a local clone whose
+  `origin` is still the upstream repository. To do: create the fork on GitHub and push the `valuetool_categorical`
+  branch (the GPL expects the source to be available to those who get the zip); fill in `tracker` and `repository` in
+  `valuetool_categorical/metadata.txt` and release again (the steps are in the plugin's README); open a pull request
+  to <https://github.com/jorgealmerio/valuetool> from the `category-names` branch, which holds the feature alone on
+  upstream 3.1.1 without the rename; and try the plugin on QGIS 3, which its metadata claims but only 4.2.3 was
+  tested. A listing in the official QGIS plugin repository waits on the answer to the pull request.
+  Conversation: session `3776ccdb-f50e-484a-bdad-3f4d51791238`, message `ab617a7a-2bfa-4538-921f-ae823dc2eddc`
+  (2026-11-30 16:29 UTC; jajohns, started in `~/Files`).
