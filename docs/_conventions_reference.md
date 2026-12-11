@@ -322,7 +322,9 @@ the most useful hit:
    (since 2026-09-03; read in place, never copied),
 4. `base_data_dir` — cross-project data (also the default download location),
 5. any **shared data roots** configured on this machine (see below),
-6. the cloud storage location.
+6. the base data store, `https://data.teemlabs.org`: a public dataset of the latest release is downloaded to
+   `base_data_dir`, checked against the hash in its catalogue entry (since 2026-12-03; the old Google Cloud bucket is
+   no longer read).
 
 ``` python
 p.ha_per_cell_10sec_ref_path = os.path.join('pyramids', 'ha_per_cell_10sec.tif')
@@ -436,7 +438,7 @@ base_data/lulc/esa/
     lulc_esa_base_data_ingestion.py    raw input -> the files below, then writes the manifest
     lulc_esa_base_data_manifest.csv    one row per dataset in this folder, with its metadata
     lulc_esa_base_data_legend.csv      the classes of a categorical raster: id, label, name, description, color
-    readme.md                          generated: the summary, the metadata, every legend, the processing steps
+    readme.md                          generated: the summary, the metadata, every legend, the processing steps, how it was made
     lulc_esa_1992.tif ... lulc_esa_2023.tif
     raw/                               the raw input, exactly as downloaded (never uploaded)
     intermediate/                      the run file's task folders (ProjectFlow; never uploaded)
@@ -552,14 +554,29 @@ rewritten to have them, and get them when their ingestion script next has a real
   warning. Not covered, and left without a ramp: values that wrap around (an aspect in degrees, a day of the year),
   which need a cyclic ramp, and a raster with a middle that is not zero (a ratio centred on 1), which should be
   stored as its difference from that middle and take a divergent ramp.
+- **A raster carries what its readme says of it, in its own header.** (Since 2026-11-21.) The readme travels beside the
+  data; a GeoTIFF that has left its folder should still say what it is. When `hb.add_directory_to_base_data` lists a new
+  raster it writes these metadata items into the file (`hb.embed_base_data_metadata`, from
+  `hb.get_base_data_raster_metadata`): `BASE_DATA_REF_PATH`, `BASE_DATA_DESCRIPTION`, `BASE_DATA_UNITS`,
+  `BASE_DATA_LICENSE`, `BASE_DATA_SOURCE`, `BASE_DATA_CODE`, `BASE_DATA_COLOR_RAMP` (a continuous raster's),
+  `BASE_DATA_LEGEND` (a categorical raster's legend, as CSV text), `BASE_DATA_PROCESSING` (the ingestion script's
+  docstring) and `BASE_DATA_SITE`, with the description, the licence and source, and the ref path repeated as the TIFF
+  tags every reader shows (`TIFFTAG_IMAGEDESCRIPTION`, `TIFFTAG_COPYRIGHT`, `TIFFTAG_DOCUMENTNAME`). The tier is left
+  out: it can change without the file changing. `gdalinfo` and QGIS (Layer Properties, Information) show them. A
+  finished POG's header cannot grow in place, so the file is written again with its cells and overviews as they are
+  (`hb.set_pog_metadata`); its bytes and checksum change. For that reason rows already listed are done only on request:
+  `hb.embed_base_data_metadata(manifest_path)` does the unpublished rows, and a public or internal row only when its
+  tier is named, after which it must be published again as a new version. A file whose manifest row is corrected later
+  keeps the old text until that call is made. Tile sets are not covered: a VRT is not a GeoTIFF and tiles are not listed.
 - **Every dataset folder has a generated `readme.md`.** (Since 2026-11-19.) `hb.write_base_data_readme`, which
   `hb.add_directory_to_base_data` calls at the end of every real run, writes `readme.md` beside the manifest from the
   same three sources as the dataset's page on data.teemlabs.org, so the page's content travels with the data: the
   ingestion script's docstring (its first paragraph as the summary, the whole as the processing steps), the manifest
   (the metadata the files share, then a table of the files), each colour ramp, and each legend, as a table of value, label, name, colour,
   RGB and description and as a QGIS colour map (the text of a file QGIS loads under Symbology, Load Color Map from
-  File; `hb.get_qgis_color_map`). It is never edited by hand: change the docstring, the metadata or the legend and
-  rerun the script. The readme and the legend are lineage, tracked in the `base_data` repository beside the script
+  File; `hb.get_qgis_color_map`). Its last line is the note on how it was generated (since 2026-11-21; it sat under the
+  summary before), so what the folder holds comes first. It is never edited by hand: change the docstring, the metadata
+  or the legend and rerun the script. The readme and the legend are lineage, tracked in the `base_data` repository beside the script
   and the manifest; neither is a dataset, so neither is listed or uploaded. Beside the readme sits `readme.html`
   (since 2026-11-20), the same text in the look of data.teemlabs.org as one file that opens from disk:
   `hb.write_base_data_readme_html` renders it through the site's folder page template, and `hb.write_base_data_readme`

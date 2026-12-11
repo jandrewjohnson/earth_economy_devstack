@@ -146,3 +146,33 @@ osm/saint_paul_mn/derived_rasters:
   about: >-
     Presence of roads, main roads, energy, power lines and buildings; distance to roads; building density. Global
     10-arcsecond POGs; the city is about 70 by 40 cells.
+
+seals:
+  title: SEALS
+  tagline: Inputs of the SEALS land-use downscaling model
+  about: >-
+    Global layers the Spatial Economic Allocation Landscape Simulator (SEALS) reads when it downscales coarse land-use
+    projections to 10 arcseconds.
+
+seals/static_regressors:
+  title: SEALS static regressors
+  tagline: The fifteen spatial predictors of the SEALS 2.0 calibration
+  about: >-
+    Soil, climate, elevation, carbon, population, travel time, protection and wetland at 10 arcseconds, exactly as
+    the global calibration of SEALS 2.0 was fitted with them. Four were created by the SEALS authors from internal
+    data and are temporary copies. A sixteenth layer, a Byte version of the carbon layer, is here because SEALS'
+    default coefficients name it.
+
+seals/default_inputs:
+  title: SEALS default inputs
+  tagline: The configuration tables a default SEALS run reads
+  about: >-
+    The default calibration coefficients, the ESA and LUH2 correspondences to the seven SEALS classes, and an example
+    regional projection. Small tables written by the SEALS authors, hosted so that a new machine can fetch them.
+
+luh2:
+  title: LUH2 land-use scenarios
+  tagline: Land-Use Harmonization 2 projections for eight SSP-RCP scenarios, 2015 to 2100
+  about: >-
+    The land-use states of LUH2 v2.1f (University of Maryland, CMIP6 input4MIPs) at 0.25 degrees, one NetCDF file per
+    scenario as the provider made it. These are the coarse projections SEALS downscales.

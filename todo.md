@@ -26,24 +26,94 @@ How it is used:
 
 ## base_data
 
-- **todoo (2026-11-19): give the builder of `base_data/base_data_layers.qgz` a home.** The QGIS project of every listed
-  layer (legends and colour ramps applied) was built by a script run with QGIS's own Python, which exists only in a session
-  scratch folder; it reads the manifests and, for the ramps, a JSON of `hb.get_color_ramp_stops` written beforehand, since
-  QGIS's Python has no hazelbean. Decide where it lives (base_data holds only ingestion scripts; `hazelbean/scripts/base_data/`
-  is the likely place) and rewrite it there, so the project can be rebuilt after an ingestion. The colour ramps themselves
-  are done: all 417 continuous rows have one, and the ingestion scripts pass the same.
-  Conversation: session `7e2be746-7f43-4de2-a2b3-d4a91cf7c458`, message `b8ad0e0b-8a78-4c6a-8e62-fac01ecfe673`
-  (2026-11-19 12:28 UTC; jajohns, started in `~/Files`).
-- **todoo (2026-11-20): `grasslands/gpw/raw/` holds a 95 GB raster with no ingestion script.** The Global Pasture Watch 2022
-  probability of natural and semi-natural grassland at 30 m (`gpw_nat.semi.grassland_rf.med.filt_p_30m_20220101_20221231_go_epsg.4326_v2.tif`,
-  downloaded 2026-11-16) sits in `raw/` with no script, manifest or readme beside it, and where it came from is recorded
-  nowhere. Its grid is the 9-10 arcsecond side rung, aligned (0.00025 degree cells, origin -179.0005, 76.0005; Byte,
-  nodata 255), so it can be made a POG without resampling. To do: find the record it was downloaded from (Global Pasture
-  Watch grassland v2, Zenodo), then `grasslands/gpw/gpw_base_data_ingestion.py` in the style of
-  `lulc/worldcover/lulc_worldcover_base_data_ingestion.py` (tiles, then one POG), as a proportion with a colour ramp. The
-  cultivated grassland layer of the same product is not downloaded.
-  Conversation: session `7e2be746-7f43-4de2-a2b3-d4a91cf7c458`, message `bd61182f-7271-4d25-94be-1fc7fcb8d43d`
-  (2026-11-20 16:14 UTC; jajohns, started in `~/Files`).
+- **todo (2026-12-10): fit the crop suitability weights of `crops/ee_woody` to reference maps.** The allocation in
+  `crops/ee_woody/crops_ee_woody_base_data_ingestion.py` scores every 1-arcsecond cell for annual, orchard and
+  plantation crops from `ee_crop_base_data_weights.csv` (GLC_FCS30D class, forest mix evidence, nearness to known tree
+  crops, cropland around the cell). The weights are hand-set to the order of the first build; the plan agreed
+  2026-12-10 is to fit them: sample cells in reference regions (GLC_FCS30D class 12 in Southeast Asia and the
+  Mediterranean, MapBiomas perennial and temporary crops in Brazil, CDL in the US), fit a logistic regression per crop
+  type on the same features, write the coefficients to the weights table, and report held-out agreement. First test
+  whether weights fitted in Southeast Asia predict the Mediterranean and the reverse; pool the regions if they agree,
+  else keep a tropical and a temperate table. Class 11's weight for woody crops is to be fitted (Justin, 2026-12-10),
+  which needs a region with both class 11 and a woody crop reference, so probably MapBiomas and CDL.
+  `cropland_around_on_cropland` is zero until then. Slope is the first feature to add if the fit is poor (needs a
+  1-arcsecond elevation layer; whether base_data has one was not checked).
+  Conversation: session `50543be5-fbb9-453e-82a7-84ba66e0129d`, message `478d2241-26c2-48b7-9b8c-df20e400914d`,
+  2026-12-10T08:17:56Z (Justin's session).
+
+- **todoo (2026-11-26): GEM capacity and status on OpenStreetMap's energy sites, in `human_modification/ee_energy`.**
+  `ee_energy_infrastructure_mix` (built 2026-11-26) takes OpenStreetMap's power plant outlines as the plants' land and
+  drops a GEM unit within 1 km of one; only the unit's type is carried over, and only to an outline of unknown source. A
+  vector product could keep the rest: each OpenStreetMap plant outline (and GRW solar farm) joined to the operating GEM
+  units inside or within 1 km of it, with their summed capacity (MW), types, start years and GEM IDs, which would give MW
+  per hectare by technology and let the raster's sites be weighted by capacity. Start from `gather_box_features` in
+  `human_modification_ee_energy_base_data_ingestion.py`, which already makes the match per 5-degree box; the join would
+  write a GeoPackage beside the raster rather than burn anything.
+  Conversation: session `424fbf73-1ff6-4d96-91ab-21a704fb5adf`, message `093a3bf0-8786-4a6e-aafd-96558af734b4`
+  (2026-11-26 18:48 UTC; jajohns, started in `~/Files`).
+- **todoo (2026-11-25): ingest GEM-15, Google's 15 m surface and terrain elevation models, into `elevation/`.** GEM-15
+  v1 (Google Research; experimental, "under review" in the Earth Engine catalogue) is a near-global elevation product
+  from sub-metre optical stereo imagery acquired through 2024 (mainly 2022 to 2024): a surface model (`dsm`, with
+  `dsm_std` and its 5th, 50th and 95th percentiles) and a bare-earth terrain model (`dtm`), Float heights in metres
+  above EGM96, in local UTM zones at 15 m. It covers 60 S to 84 N and leaves out Russia, China, Mongolia, Greenland and
+  Antarctica; India is deliberately offset. CC-BY 4.0, attribution "This dataset is produced by Google". Catalogue page:
+  https://developers.google.com/earth-engine/datasets/catalog/projects_climate-and-sustainability_assets_gem-15_v1
+  (asset `projects/climate-and-sustainability/assets/gem-15_v1`). No Earth Engine export is needed: the same data are
+  COGs at `gs://climate-and-sustainability/gem-15` (STAC:
+  https://storage.googleapis.com/climate-and-sustainability/gem-15/stac/catalog.json). Preprint: Batchu et al. 2026,
+  doi:10.31223/X55N75. To decide before starting: which bands (the `dtm` alone, or `dsm` too, whose difference is
+  canopy and building height); the rung (15 m is about half an arcsecond, so the 1-arcsecond rung as a tile set, by
+  the route of `lulc/glc_fcs30d`, or coarser); and how to fill the excluded countries, if at all.
+  Measured 2026-11-26, when an ingestion was started and stopped for lack of disk (318 GB free): the bucket holds
+  12.3 TB, 13,485 one-degree cells each with `<cell>/dtm/zall/mosaic.tif` (1 band, 2.0 TB in all) and
+  `<cell>/dsm/zall/mosaic.tif` (5 bands, 10.3 TB), under 298 ten-degree folders (`p40_m100/wm100s40/...`). Each is a
+  Float32 COG of 8192 by 8192 cells, DEFLATE, nodata NaN, with overviews at 30, 60, 120 and 240 m. So `raw/` cannot
+  hold the source as downloaded: the script would read each cell over `/vsicurl/` and record the bucket listing
+  instead, which is a departure from the `raw/` rule to agree first. Estimates, not measured: a global 1-arcsecond
+  terrain model 350 to 600 GB (needs another disk); one global POG at the 10-arcsecond rung about 5 GB a band, averaged
+  from the 60 m overviews, about 125 GB of transfer a band; a 1-arcsecond tile set for one region scales with its area.
+  Known limits from the page: the `dtm` is weaker under dense forest, buildings over about 50 m are
+  poorly captured, and regional offsets against lidar run from -4.8 to +1.9 m. Folder `elevation/gem15`, not `gem`:
+  `human_modification/gem` is an unrelated dataset with the same initials. A measure ramp (`measure viridis`).
+  Conversation: session `9b8d2075-ac09-4a68-b12c-d630bdc66f80`, message `5db5277b-5fb1-4108-bb42-d65ce5b11ff0`
+  (2026-11-25 21:11 UTC; jajohns, started in `~/Files`).
+- **todoo (2026-11-22): give the tree crops that have no class one, in `crops/ee`.** The woody crop map
+  (`ee_dominant_woody_crop_2020.tif`, task `ee_annual_and_woody_crop_classes`) knows twelve woody classes. Olives are in
+  SPAM's other oil crops, and the tree nuts (almond, cashew, hazelnut, chestnut...) in rest of crops, both annual there, so
+  an olive grove or an almond orchard gets no woody crop of its own and shows up as "rest" or "other oil crops" on the
+  annual map. CROPGRIDS has each as its own crop (`crops/cropgrids/crop_area/`); new classes from it would follow the
+  four fodder classes (`FODDER`), but shift the mix ids of the legend (51 and up), so every class map of the folder is
+  rebuilt.
+  Conversation: session `0924ed6e-3c97-4a02-b9a6-0aaaef5f8d83`, message `3f5c5219-e835-42fb-954f-04c709fa1bd6`
+  (2026-11-22 14:30 UTC; jajohns, started in `~/Files`).
+- **todoo (2026-11-21): date the degraded and regrowth classes of `forests/ee` to 2020.** `ee_forest_mix_2020.vrt` takes
+  them from the Tropical Moist Forest transition map (`forests/tmf`), which sums each cell up to the end of 2025, while
+  the product's other sources are 2020: a cell logged in 2023 is degraded on the 2020 map. The annual change collection
+  (a class for every year; https://forobs.jrc.ec.europa.eu/TMF/data) has a 2020 layer, not downloaded. Ingest it in
+  `forests/tmf` beside the transition map, then read it in `get_forest_mix_classes` of
+  `forests/ee/forests_ee_base_data_ingestion.py` and rebuild the tiles.
+  Conversation: session `0924ed6e-3c97-4a02-b9a6-0aaaef5f8d83`, message `a10acc28-9fb8-48d2-a44d-f5a4ebcc8743`
+  (2026-11-21 19:47 UTC; jajohns, started in `~/Files`).
+- **todoo (2026-11-21): rasters that do not carry their readme's information yet.** Since 2026-11-21 a newly listed
+  raster takes its manifest row into its header (`hb.embed_base_data_metadata`; "A raster carries what its readme says of
+  it" in the conventions), and the unpublished POGs already listed were rewritten that day. Left out by the user's
+  choice: the 78 public POGs (89 GB), because rewriting changes their bytes and they would have to be published again;
+  do them with `hb.embed_base_data_metadata(manifest_path, tiers=("public",), dry_run=False)` when a dataset is next
+  republished for another reason. Not covered at all: tile sets (17 rows; a VRT is not a GeoTIFF, and its tiles are not
+  listed) and vectors. Also still to do, stopped by the user for lack of time: `lulc/glc_fcs30d` (22 of its 23
+  unpublished years; 1985 is done) and `lulc/worldcover` (88 GB), about 7 minutes per GLC year and 3 hours in all. Run
+  `hb.embed_base_data_metadata(<manifest>, dry_run=False)` on each manifest when there is time: it skips files already
+  done and needs room for the file twice over. `gdalinfo <file> | grep BASE_DATA_REF_PATH` says whether a file was done.
+  Conversation: session `5116e78a-26ec-4414-a6fc-e74ac133ad6f`, message `d01718ca-b7fd-44c6-8e84-afd02471748a`
+  (2026-11-21 17:25 UTC; jajohns, started in `~/Files`).
+- **todooo (2026-11-22): the open shrubland probability of Global Pasture Watch, if wanted.** `grasslands/gpw` holds three
+  tile sets for 2022 (the dominant class, and the probabilities of natural and of cultivated grassland). The fourth
+  layer of the product, the probability of open shrubland (45 GB,
+  `gpw_open.shrubland_rf.med.filt_p_30m_20220101_20221231_go_epsg.4326_v2.tif` at the address in `RAW_URL`), is not
+  downloaded; the dominant class map already carries open shrubland as class 3. To add it: download the file into `raw/`,
+  add a fourth entry to `LAYERS` in `grasslands_gpw_base_data_ingestion.py`, and run the script (the other layers are kept).
+  Conversation: session `0924ed6e-3c97-4a02-b9a6-0aaaef5f8d83`, message `e28daa7c-c886-4341-a263-7111c26edc98`
+  (2026-11-22 17:03 UTC; jajohns, started in `~/Files`).
 - **todooo (2026-11-20): what the `livestock/` collection leaves out, to take up if wanted.** Ingested 2026-11-20, all
   unpublished: `livestock/glw4` (GLW4 2020: six species, density and number, at 300 and 30 arcseconds), `livestock/gleam3`
   (GLEAM 3 animal products, 2015) and `livestock/gpw` (Global Pasture Watch FAOSTAT-adjusted headcounts of cattle, buffalo,
@@ -84,6 +154,16 @@ How it is used:
 
 ## hazelbean
 
+- **todoo (2026-11-22): one hazelbean function for burning a vector onto a tile set.** Six base data scripts now carry their
+  own copy of the same steps: list the 5-degree boxes a layer's features meet, burn the features of each box onto the
+  1-arcsecond rung (a value, an attribute, or several layers in order), write the plain GeoTIFF, make it a subpog, keep a
+  record of boxes with nothing in them, and index the tiles as `<stem>.vrt` or `<stem>_partial.vrt`: `water/gdw` (reservoir
+  ids), `human_modification/mining` (extent), `forests/ifl` (status, five layers in order) `water/hydrosheds` (river
+  order, an attribute filter per pass) and, since 2026-11-24, `human_modification/grw` (construction year, an attribute, earliest on top) and, since 2026-11-25, `human_modification/gem` (a constant per file, eleven files in order). They differ only in what is burnt. Fold them into
+  one function beside `hb.make_paths_pog_tiles` in the tile-set code (say `hb.make_vector_pog_tiles(vector_path, tile_dir,
+  stem, arcseconds, burn=...)`), with tests, then cut the six scripts down to a call.
+  Conversation: session `0924ed6e-3c97-4a02-b9a6-0aaaef5f8d83`, message `e28daa7c-c886-4341-a263-7111c26edc98`
+  (2026-11-22 17:03 UTC; jajohns, started in `~/Files`).
 - **todoo (2026-11-20): have publishing offer to retire what should no longer be served.** `hb.retire_base_data` (run
   from `earth_economy_devstack/retire_base_data.py`) withdraws a published dataset when it is named by hand.
   `publish_base_data_from_manifests` reports what needs it and does nothing: `not_in_manifest` for a published file no
@@ -116,6 +196,18 @@ How it is used:
      (`livestock/gleam3`, CC-BY-NC-SA). Give each `public`, `internal` or leave it, by editing its manifest's `tier`
      column and the override in its ingestion script where there is one. Decide too whether an unpublished dataset is
      named on the public pages as existing and available on request.
+     **Decided 2026-11-21, not applied** (held until a fast connection: the release is a 41 GB upload): public for
+     the 13 small open-licence sets (`crops/cropgrids` per-crop, `crops/spam`, `crops/greenhouses`,
+     `forests/global_forest_management`, `forests/ifl`, `forests/tmf`, `human_modification/tnc`,
+     `human_modification/mining`, `livestock/glw4`, `livestock/gpw`, `water/gdw`, `water/gsw`, `water/hydrosheds`;
+     sizes measured that day: GSW 12.7 GB, HydroSHEDS 8.6, GLW4 7.1, forest management 5.5, TMF 2.9, IFL 1.7, the
+     rest under 1 each); `forests/gmw` stays internal, as the one dataset that exercises that tier;
+     `livestock/gleam3` stays unpublished (non-commercial licence, so not for the paid tier either);
+     `lulc/worldcover` (88 GB) and the 23 GLC_FCS30D years (590 GB) stay unpublished for size. `crops/ee` (2
+     rows, being worked on that day) was not asked about. No manifest or script has been changed. Listing the
+     unpublished rows on the pages (step 7a) was to be done with it and is not started either.
+     Conversation: session `b2a62b43-0e87-4c4c-bcf2-b96e15a7c18e`, message `cb12e56d-c05e-4bd0-b70e-24dabd550fe3`
+     (2026-11-21 17:29 UTC; jajohns, started in `~/Files`).
   1. *Decide first.* Does every client get the whole internal tier? A token reads the whole bucket and cannot be limited
      to a folder, while Access can be limited by path. If clients buy different datasets, either a bucket per product
      or those clients get the browser door only. Also write the licence terms (no redistribution, term, citation): a
@@ -217,8 +309,54 @@ How it is used:
   Conversation: session `fa029cce-b7d8-4921-917c-36f14eaa4d1a`, message `99529f0a-bd8d-4ec1-ba9a-d877bfca545f`
   (2026-11-17 14:41 UTC; jajohns, started in `~/Files`).
 
+## linneabean
+
+- **todo (2026-12-03): yml sidecars for NetCDF files.** The store publishes `.nc` files since 2026-12-03 (kind `netcdf`,
+  the eight LUH2 files under `luh2/raw_data/`), and `linneabean/metadata.py` cannot describe one:
+  `geometamaker.describe` takes a `.nc` for a raster, GDAL opens it as a container of subdatasets with no band, and
+  `publish_base_data_sidecars` reports `failed: AttributeError: 'NoneType' object has no attribute 'XSize'` for each.
+  So the eight files have no `<ref path>.yml`, and the "yml" link in their rows on the `luh2` pages answers 404. To do:
+  in `describe_dataset`, describe a `.nc` without `geometamaker.describe` (a plain resource with the store's texts, and
+  the variables and dimensions read with netCDF4 as its fields or bands), or describe one subdataset per variable; and
+  have `_get_dataset_table_html` in `hazelbean/base_data_processing.py` leave the link out where no sidecar exists.
+  Conversation: session `ef117d5b-3c68-44a4-80dc-efc5c95833ff`, message `ec054589-d234-459b-b711-f70d52913c6a`,
+  2026-12-03T14:45:24Z (Justin's session).
+
+## seals
+
+- **todo (2026-12-03): rename the `carbon_aboveground_Mg_per_ha` regressor label, or decide to keep it.** The carbon
+  regressor is published as `seals/static_regressors/carbon_aboveground_mg_per_ha.tif`. Since `get_path` reads the R2
+  store (2026-12-03), `seals/seals_generate_base_data.py` lower-cases the label only when it builds the path
+  (`label.lower() + '.tif'`); the label itself, in `default_static_regressor_labels`, keeps its capital because the
+  `spatial_regressor_name` column of coefficient tables written with it may hold it (`base_data/seals/default_inputs`,
+  project `input/` folders: not checked). To finish: check those tables, then rename the label and the tables together
+  and drop the `.lower()`, or leave it.
+  Conversation: session `ef117d5b-3c68-44a4-80dc-efc5c95833ff`, message `ec054589-d234-459b-b711-f70d52913c6a`,
+  2026-12-03T14:45:24Z (Justin's session).
+
+- **todo (2026-11-21): regenerate `docs/walkthrough_marked.qmd` so the walkthrough deck is readable.** The revealjs header
+  that `hb.qmd_path_to_marked_qmd_path` prepends said `margin: 10`; reveal.js reads margin as a fraction of the window, so
+  every generated deck was drawn at its minimum scale (a 1920 px slide shown about 380 px wide). The header now says
+  `margin: 0.1` (hazelbean `file_io.py`, changed 2026-11-21, not yet committed), but the committed
+  `seals/seals/docs/walkthrough_marked.qmd` still carries the old line and the published deck is still tiny. Run
+  `website_dev/scripts/create_seals_walkthrough_slides.py`, check the deck fills the window, commit the regenerated file
+  and republish the site.
+  Conversation: session `d2f55fb9-303d-4053-8623-15391926e248`, message `14d7f1bc-f117-447c-a9b6-c74c0ea69a21`
+  (2026-11-21 17:23 UTC; jajohns, started in `~/Files`).
+
 ## general (no repo)
 
+- **todo (2026-12-01): put the `valuetool_categorical` QGIS plugin on GitHub and offer its feature upstream.** The plugin
+  (`~/Files/software/valuetool_categorical`, a fork of Value Tool that shows the category names of raster values) is
+  served to the lab from `docs/misc_tools/` as a QGIS plugin repository, but its source is only a local clone whose
+  `origin` is still the upstream repository. To do: create the fork on GitHub and push the `valuetool_categorical`
+  branch (the GPL expects the source to be available to those who get the zip); fill in `tracker` and `repository` in
+  `valuetool_categorical/metadata.txt` and release again (the steps are in the plugin's README); open a pull request
+  to <https://github.com/jorgealmerio/valuetool> from the `category-names` branch, which holds the feature alone on
+  upstream 3.1.1 without the rename; and try the plugin on QGIS 3, which its metadata claims but only 4.2.3 was
+  tested. A listing in the official QGIS plugin repository waits on the answer to the pull request.
+  Conversation: session `3776ccdb-f50e-484a-bdad-3f4d51791238`, message `ab617a7a-2bfa-4538-921f-ae823dc2eddc`
+  (2026-11-30 16:29 UTC; jajohns, started in `~/Files`).
 - **todo (2026-11-19): a searchable archive of all my Claude chats, across all computers.** Today the conversations are
   in separate places and none can be searched together: Claude Code sessions are JSONL transcripts on the machine that
   ran them (`~/.claude/projects/<project folder>/<session id>.jsonl`, one folder per starting directory, kept through
@@ -234,14 +372,3 @@ How it is used:
   the archive would also make them usable from any machine.
   Conversation: session `c5f91e3d-36de-4fc9-9fd7-39c66996f054`, message `2bf0f080-c786-4212-a829-c74854a4c921`
   (2026-11-19 18:06 UTC; jajohns, started in `~/Files`).
-- **todo (2026-12-01): put the `valuetool_categorical` QGIS plugin on GitHub and offer its feature upstream.** The plugin
-  (`~/Files/software/valuetool_categorical`, a fork of Value Tool that shows the category names of raster values) is
-  served to the lab from `docs/misc_tools/` as a QGIS plugin repository, but its source is only a local clone whose
-  `origin` is still the upstream repository. To do: create the fork on GitHub and push the `valuetool_categorical`
-  branch (the GPL expects the source to be available to those who get the zip); fill in `tracker` and `repository` in
-  `valuetool_categorical/metadata.txt` and release again (the steps are in the plugin's README); open a pull request
-  to <https://github.com/jorgealmerio/valuetool> from the `category-names` branch, which holds the feature alone on
-  upstream 3.1.1 without the rename; and try the plugin on QGIS 3, which its metadata claims but only 4.2.3 was
-  tested. A listing in the official QGIS plugin repository waits on the answer to the pull request.
-  Conversation: session `3776ccdb-f50e-484a-bdad-3f4d51791238`, message `ab617a7a-2bfa-4538-921f-ae823dc2eddc`
-  (2026-11-30 16:29 UTC; jajohns, started in `~/Files`).
